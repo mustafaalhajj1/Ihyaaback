@@ -11,10 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_user_publisher', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        Schema::create('user_publisher', function (Blueprint $table) {
+    $table->foreignId('user_id')->constrained('users');
+    $table->foreignId('publisher_id')->constrained('publishers');
+    $table->date('Assignment_date');
+});
     }
 
     /**
@@ -22,6 +23,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_user_publisher');
+        Schema::dropIfExists('user_publisher');
     }
 };

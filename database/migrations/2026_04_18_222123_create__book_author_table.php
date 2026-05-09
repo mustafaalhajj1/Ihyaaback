@@ -11,10 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_book_author', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        Schema::create('book_author', function (Blueprint $table) {
+    $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
+    $table->foreignId('author_id')->constrained('authors')->restrictOnDelete();
+    $table->string('Contribution_Type', 255);
+});
     }
 
     /**
@@ -22,6 +23,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_book_author');
+        Schema::dropIfExists('book_author');
     }
 };

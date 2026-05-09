@@ -11,10 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_role_permission', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        Schema::create('role_permission', function (Blueprint $table) {
+    $table->boolean('is_granted');
+    $table->date('granted_at');
+    $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
+    $table->foreignId('permission_id')->constrained('permissions')->restrictOnDelete();
+});
     }
 
     /**
@@ -22,6 +24,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_role_permission');
+        Schema::dropIfExists('role_permission');
     }
 };

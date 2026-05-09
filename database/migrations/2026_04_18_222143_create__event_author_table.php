@@ -11,10 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_event_author', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        Schema::create('event_author', function (Blueprint $table) {
+    $table->foreignId('event_id')->constrained('events');
+    $table->foreignId('author_id')->constrained('authors');
+    $table->timestamp('Participation_time');
+    $table->string('Status(attended, declined, confirmed)', 25);
+});
     }
 
     /**
@@ -22,6 +24,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_event_author');
+        Schema::dropIfExists('event_author');
     }
 };

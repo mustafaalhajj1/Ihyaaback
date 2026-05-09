@@ -11,10 +11,16 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_fair_edition_publisher', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+       Schema::create('fair_edition_publisher', function (Blueprint $table) {
+    $table->string('booth_number', 255);
+    $table->date('contractBooking_date');
+    $table->string('status', 255);
+    $table->string('attachments', 255);
+    $table->foreignId('booth_id')->constrained('booths');
+    $table->foreignId('fair_edition_id')->constrained('fair_editions');
+    $table->foreignId('publisher_id')->constrained('publishers');
+   
+});
     }
 
     /**
@@ -22,6 +28,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_fair_edition_publisher');
+        Schema::dropIfExists('fair_edition_publisher');
     }
 };

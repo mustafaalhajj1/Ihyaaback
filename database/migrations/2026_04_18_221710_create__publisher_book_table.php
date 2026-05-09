@@ -11,10 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('_publisher_book', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+       Schema::create('publisher_book', function (Blueprint $table) {
+    $table->date('publish_date');
+    $table->string('edition', 255);
+    $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
+    $table->foreignId('publisher_id')->constrained('publishers')->restrictOnDelete();
+});
+
     }
 
     /**
@@ -22,6 +25,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('_publisher_book');
+        Schema::dropIfExists('publisher_book');
     }
 };

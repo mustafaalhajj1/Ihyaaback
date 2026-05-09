@@ -1,0 +1,30 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('events', function (Blueprint $table) {
+            $table->id();
+            $table->string('title', 255);
+            $table->string('description', 500);
+            $table->date('date');
+            $table->time('time');
+            $table->string('hall_name', 255);
+            $table->integer('num_of_seats');
+            $table->foreignId('user_id')->constrained('users');
+            $table->foreignId('fair_edition_id')->constrained('fair_editions');
+            $table->foreignId('booth_id')->constrained('booths');
+            $table->foreignId('hall_id')->constrained('halls');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('events');
+    }
+};
