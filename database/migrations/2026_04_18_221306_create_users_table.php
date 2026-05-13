@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
+            $table->foreignId('publisher_id')->nullable()->constrained('publishers')->onDelete('cascade');
             $table->string('contact_info')->nullable();
             $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
             $table->timestamps();

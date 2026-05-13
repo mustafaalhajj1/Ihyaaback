@@ -14,9 +14,9 @@ return new class extends Migration
        Schema::create('book_category', function (Blueprint $table) {
     $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
     $table->foreignId('category_id')->constrained('categories')->restrictOnDelete();  
-    $table->boolean('Is_active');
-    $table->string('English_Name', 255);
-    $table->string('Arabic_Name', 255);
+    $table->boolean('is_active')->default(true);
+    $table->string('english_name', 255)->nullable();
+    $table->string('arabic_name', 255)->nullable();
 });
     }
 

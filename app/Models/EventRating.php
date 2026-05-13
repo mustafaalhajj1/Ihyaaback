@@ -13,8 +13,10 @@ class EventRating extends Model
     use HasFactory;
 
     protected $table = 'event_ratings';
+    // أخبر لارافيل أننا لا نملك updated_at لكي لا يحاول البحث عنه
+    const UPDATED_AT = null;
     
-    public $timestamps = false;
+    public $timestamps = true;
 
     protected $fillable = [
         'user_id',

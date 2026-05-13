@@ -21,6 +21,7 @@ class StoreBookRequest extends FormRequest
             'categories.*'     => 'exists:categories,id',
             'publishers'       => 'required|array|min:1',
             'publishers.*'     => 'exists:publishers,id',
+            
         ];
     }
 }

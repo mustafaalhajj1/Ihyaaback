@@ -29,17 +29,17 @@ class FairEdition extends Model
 
     public function events()
     {
-        return $this->hasMany(Event::class, 'edition_id');
+        return $this->hasMany(Event::class, 'fair_edition_id');
     }
 
     public function booths()
     {
-        return $this->hasMany(Booth::class, 'edition_id');
+        return $this->hasMany(Booth::class, 'fair_edition_id');
     }
 
     public function publishers()
     {
-        return $this->belongsToMany(Publisher::class, 'fair_edition_publisher', 'edition_id', 'publisher_id')
+        return $this->belongsToMany(Publisher::class, 'fair_edition_publisher', 'fair_edition_id', 'publisher_id')
                     ->withPivot('status', 'attachments');
     }
 }

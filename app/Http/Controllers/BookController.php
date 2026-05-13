@@ -48,51 +48,85 @@ class BookController extends Controller
         ], 200);
     }
 
-    // تحديث كتاب
-    public function update(UpdateBookRequest $request, $id)
-    {
-        $book = Book::findOrFail($id);
-        $user = Auth::user();
+ public function update(UpdateBookRequest $request, $id)
+{
+    $book = Book::findOrFail($id);
+    $user = Auth::user();
 
-        // فحص صلاحية الناشر المرتبط بالكتاب
-        if ($user->role === 'publisher' && $book->publishers->contains($user->publisher_id)) {
-            
-            $book->update($request->validated());
+    // جلب الـ ID والتأكد أنه رقم Integer
+    $userPublisherId = (int) $user->publisher_id;
+    
+    // جلب الرول والتأكد أنها حروف صغيرة وبدون مسافات
+    $userRoleName = strtolower(trim($user->role->role_name ?? '')); 
 
-            // استخدام sync لتحديث العلاقات (حذف القديم ووضع الجديد)
-            if ($request->has('authors'))    $book->authors()->sync($request->authors);
-            if ($request->has('categories')) $book->categories()->sync($request->categories);
-            if ($request->has('publishers')) $book->publishers()->sync($request->publishers);
+    // جلب مالكي الكتاب وتحويل كل الـ IDs لأرقام Integer
+    $ownerIds = $book->publishers()->pluck('publishers.id')->map(fn($id) => (int)$id)->toArray();
 
-            return response()->json([
-                'status'  => true,
-                'message' => 'Book updated successfully',
-                'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
-            ], 200);
+    // المقارنة الآن ستنجح حتماً لأن الأنواع متطابقة
+    if ($userRoleName === 'publisher' && in_array($userPublisherId, $ownerIds)) {
+        
+        $book->update($request->validated());
+
+        if ($request->has('authors'))    $book->authors()->sync($request->authors);
+        if ($request->has('categories')) $book->categories()->sync($request->categories);
+        
+        if ($request->has('publishers')) {
+            $pids = $request->publishers;
+            if (!in_array($userPublisherId, $pids)) $pids[] = $userPublisherId;
+            $book->publishers()->sync($pids);
         }
 
-        return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        return response()->json([
+            'status'  => true,
+            'message' => 'Book updated successfully',
+            'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
+        ], 200);
     }
+
+    return response()->json([
+        'status' => false,
+        'message' => 'Unauthorized: Data mismatch',
+        'debug' => [
+            'role_check' => ($userRoleName === 'publisher'),
+            'id_check' => in_array($userPublisherId, $ownerIds)
+        ]
+    ], 403);
+}
 
     // حذف كتاب
-    public function destroy($id)
-    {
-        $book = Book::findOrFail($id);
-        $user = Auth::user();
+   public function destroy($id)
+{
+    $book = Book::findOrFail($id);
+    $user = Auth::user();
 
-        if ($user->role === 'publisher' && $book->publishers->contains($user->publisher_id)) {
-            // حذف الارتباطات أولاً
-            $book->authors()->detach();
-            $book->categories()->detach();
-            $book->publishers()->detach();
-            $book->delete();
+    // 1. الوصول الصحيح لاسم الدور (حروف صغيرة لضمان المطابقة)
+    $userRoleName = strtolower(trim($user->role->role_name ?? ''));
 
-            return response()->json([
-                'status'  => true,
-                'message' => 'Book deleted successfully'
-            ], 200);
-        }
+    // 2. الحصول على ID الناشر وتحويله لرقم
+    $userPublisherId = (int) $user->publisher_id;
 
-        return response()->json(['status' => false, 'message' => 'Unauthorized action'], 403);
+    // 3. التحقق من الملكية (استخدام pluck لضمان الحصول على مصفوفة أرقام صافية)
+    $ownerIds = $book->publishers->pluck('id')->toArray();
+
+    if ($userRoleName === 'publisher' && in_array($userPublisherId, $ownerIds)) {
+        
+        // حذف الارتباطات (Pivot tables)
+        $book->authors()->detach();
+        $book->categories()->detach();
+        $book->publishers()->detach();
+        
+        // حذف الكتاب
+        $book->delete();
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Book deleted successfully'
+        ], 200);
     }
+
+    return response()->json([
+        'status' => false, 
+        'message' => 'Unauthorized action'
+    ], 403);
+}
 }

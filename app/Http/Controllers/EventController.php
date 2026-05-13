@@ -19,7 +19,7 @@ class EventController extends Controller
         ]);
     }
 
-    public function store(StoreEventRequest $request)
+public function store(StoreEventRequest $request)
     {
         $event = Event::create($request->validated());
         return response()->json([
@@ -28,7 +28,6 @@ class EventController extends Controller
             'data' => new EventResource($event)
         ], 201);
     }
-
     public function show($id)
     {
         // تحميل كافة التفاصيل عند عرض فعالية واحدة

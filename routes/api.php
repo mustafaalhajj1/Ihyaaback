@@ -1,8 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-
-// استدعاء كافة الكنترولرات الإصدار الأول (V1)
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\BookController;
 use App\Http\Controllers\PublisherController;
@@ -23,21 +21,15 @@ use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\FairEditionPublisherController;
 
-/*
-|--------------------------------------------------------------------------
-| API Routes - مشروع معرض دمشق الدولي للكتاب (النظام المتكامل)
-|--------------------------------------------------------------------------
-*/
-
 Route::prefix('v1')->group(function () {
 
-    // 1. المسارات العامة (Public Routes)
-    // -----------------------------------------------------------------
-    // تسجيل الدخول والاشتراك
+    // 1. المسارات العامة (متاحة للجميع بدون تسجيل دخول)
+    // ---------------------------------------------------------
     Route::post('/login', [UserController::class, 'login']);
-    Route::post('/register', [UserController::class, 'store']); 
+    Route::post('/register', [UserController::class, 'store']); // تسجيل الناشر
+    Route::post('/register/visitor', [UserController::class, 'registerVisitor']); // تسجيل الزائر
 
-    // مسارات العرض (index & show) المتاحة للزوار بدون تسجيل دخول
+    // عرض البيانات الأساسية للزوار
     Route::apiResource('books', BookController::class)->only(['index', 'show']);
     Route::apiResource('authors', AuthorController::class)->only(['index', 'show']);
     Route::apiResource('publishers', PublisherController::class)->only(['index', 'show']);
@@ -47,42 +39,54 @@ Route::prefix('v1')->group(function () {
     Route::apiResource('halls', HallController::class)->only(['index', 'show']);
     Route::apiResource('fair-editions', FairEditionController::class)->only(['index', 'show']);
     
-    // عرض التعليقات والتقييمات للجمهور
+    // التعليقات والتقييمات للقراءة فقط
     Route::apiResource('book-comments', BookCommentController::class)->only(['index', 'show']);
     Route::apiResource('event-comments', EventCommentController::class)->only(['index', 'show']);
+    Route::apiResource('book-ratings', BookRatingController::class)->only(['index', 'show']);
+    Route::apiResource('event-ratings', EventRatingController::class)->only(['index', 'show']);
 
 
-    // 2. المسارات المحمية (Protected Routes)
-    // -----------------------------------------------------------------
+    // 2. المسارات المحمية (تتطلب Bearer Token)
+    // ---------------------------------------------------------
     Route::middleware('auth:sanctum')->group(function () {
 
-        // --- إدارة الكيانات الأساسية (للمشرفين والناشرين) ---
-        Route::apiResource('books', BookController::class)->except(['index', 'show']);
-        Route::apiResource('authors', AuthorController::class)->except(['index', 'show']);
-        Route::apiResource('publishers', PublisherController::class)->except(['index', 'show']);
-        Route::apiResource('categories', CategoryController::class)->except(['index', 'show']);
-        Route::apiResource('events', EventController::class)->except(['index', 'show']);
-        Route::apiResource('booths', BoothController::class)->except(['index', 'show']);
-        Route::apiResource('halls', HallController::class)->except(['index', 'show']);
-        Route::apiResource('fair-editions', FairEditionController::class)->except(['index', 'show']);
-
-        // --- إدارة الاشتراكات والحجوزات (العمليات) ---
-        Route::apiResource('fair-edition-publishers', FairEditionPublisherController::class);
-        Route::apiResource('event-bookings', EventBookingController::class);
-        // --- التفاعل والتعليقات (للمستخدمين المسجلين) ---
+        // التفاعل مع الفعاليات والكتب (إضافة/تحديث/حذف)
+        Route::apiResource('book-ratings', BookRatingController::class)->except(['index', 'show']);
+        Route::apiResource('event-ratings', EventRatingController::class)->except(['index', 'show']);
         Route::apiResource('book-comments', BookCommentController::class)->except(['index', 'show']);
-        Route::apiResource('book-ratings', BookRatingController::class);
         Route::apiResource('event-comments', EventCommentController::class)->except(['index', 'show']);
-        Route::apiResource('event-ratings', EventRatingController::class);
-        Route::apiResource('favorites', FavoriteController::class);
-        
-        // --- إدارة النظام والصلاحيات ---
-        Route::apiResource('users', UserController::class)->except(['store']); 
-        Route::apiResource('roles', RoleController::class);
-        Route::apiResource('permissions', PermissionController::class)->only(['index', 'show']);
-        Route::apiResource('notifications', NotificationController::class);
 
-        // تسجيل الخروج
+        // الحجوزات: (الكنترولر سيعرض لكل شخص بياناته، والأدمن يرى الكل)
+        Route::apiResource('event-bookings', EventBookingController::class);
+
+        Route::apiResource('favorites', FavoriteController::class);
+        Route::apiResource('notifications', NotificationController::class);
+        
+        // مسار الحساب الشخصي (رؤية البيانات، التعديل، أو حذف الحساب)
+        Route::apiResource('users', UserController::class)->only(['show', 'update', 'destroy']);
+        
         Route::post('/logout', [UserController::class, 'logout']);
+
+        // --- أ) صلاحيات الناشرين والمسؤولين (Publisher & Admin) ---
+        Route::middleware('checkRole:publisher,admin')->group(function () {
+            Route::apiResource('books', BookController::class)->except(['index', 'show']);
+            Route::apiResource('authors', AuthorController::class)->except(['index', 'show']);
+            Route::apiResource('categories', CategoryController::class)->except(['index', 'show']);
+            Route::apiResource('booths', BoothController::class)->except(['index', 'show']);
+            Route::apiResource('halls', HallController::class)->except(['index', 'show']);
+            Route::apiResource('fair-editions', FairEditionController::class)->except(['index', 'show']);
+            Route::apiResource('fair-edition-publishers', FairEditionPublisherController::class);
+        });
+
+        // --- ب) صلاحيات المسؤولين (Admin) فقط ---
+        Route::middleware('checkRole:admin')->group(function () {
+            // الأدمن فقط هو من يرى قائمة المستخدمين كاملة
+            Route::get('users', [UserController::class, 'index']); 
+            
+            Route::apiResource('events', EventController::class)->except(['index', 'show']); 
+            Route::apiResource('publishers', PublisherController::class)->except(['index', 'show']); 
+            Route::apiResource('roles', RoleController::class);
+            Route::apiResource('permissions', PermissionController::class)->only(['index', 'show']);
+        });
     });
 });
