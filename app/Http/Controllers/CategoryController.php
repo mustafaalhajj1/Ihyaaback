@@ -9,7 +9,7 @@ use App\Http\Requests\UpdateCategoryRequest;
 
 class CategoryController extends Controller
 {
-    // عرض كل الفئات
+    // عرض كل الفئات - متاح للجميع (General)
     public function index()
     {
         $categories = Category::all();
@@ -19,7 +19,7 @@ class CategoryController extends Controller
         ], 200);
     }
 
-    // إضافة فئة جديدة
+    // إضافة فئة جديدة - (أصبح للأدمن فقط بسبب تعديل الراوت)
     public function store(StoreCategoryRequest $request)
     {
         $category = Category::create($request->validated());
@@ -31,7 +31,7 @@ class CategoryController extends Controller
         ], 201);
     }
 
-    // عرض فئة واحدة مع كتبها
+    // عرض فئة واحدة مع كتبها - متاح للجميع
     public function show($id)
     {
         $category = Category::with('books')->findOrFail($id);
@@ -41,7 +41,7 @@ class CategoryController extends Controller
         ], 200);
     }
 
-    // تحديث فئة
+    // تحديث فئة - (أصبح للأدمن فقط بسبب تعديل الراوت)
     public function update(UpdateCategoryRequest $request, $id)
     {
         $category = Category::findOrFail($id);
@@ -54,12 +54,12 @@ class CategoryController extends Controller
         ], 200);
     }
 
-    // حذف فئة
+    // حذف فئة - (أصبح للأدمن فقط بسبب تعديل الراوت)
     public function destroy($id)
     {
         $category = Category::findOrFail($id);
         
-        // فك الارتباط بالكتب في الجدول الوسيط قبل الحذف
+        // فك الارتباط بالكتب في الجدول الوسيط لتجنب مشاكل الـ Foreign Key
         $category->books()->detach();
         
         $category->delete();

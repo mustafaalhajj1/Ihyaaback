@@ -4,19 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\BookRating;
 use App\Http\Requests\StoreBookRatingRequest;
-use App\Http\Requests\UpdateBookRatingRequest;
 use App\Http\Resources\BookRatingResource;
 use Illuminate\Http\JsonResponse;
 
 class BookRatingController extends Controller
 {
-    // عرض كل التقييمات
+    // 1. عرض التقييمات: متاح للجميع
     public function index()
     {
-        return BookRatingResource::collection(BookRating::with(['user', 'book'])->get());
+        $ratings = BookRating::with(['user', 'book'])->get();
+        return BookRatingResource::collection($ratings);
     }
 
-    // إضافة تقييم أو تحديثه إذا كان موجوداً (Update or Create)
+    // 2. إضافة أو تحديث التقييم (قاعدة الملكية المطلقة)
+    // المستخدم يعدل تقييمه الخاص فقط بإعادة الإرسال لنفس الكتاب
     public function store(StoreBookRatingRequest $request): JsonResponse
     {
         $rating = BookRating::updateOrCreate(
@@ -31,19 +32,26 @@ class BookRatingController extends Controller
         );
 
         return response()->json([
-            'message' => 'تم تسجيل تقييمك بنجاح',
+            'message' => 'تم حفظ التقييم بنجاح',
             'data'    => new BookRatingResource($rating)
         ], 201);
     }
 
-    // حذف التقييم
+    // 3. الحذف: (صاحب التقييم فقط)
+    // تم إلغاء صلاحية الأدمن هنا لضمان الشفافية والمصداقية
     public function destroy(BookRating $bookRating): JsonResponse
     {
+        // التحقق: هل الشخص الذي يحاول الحذف هو نفسه صاحب التقييم؟
         if ($bookRating->user_id !== auth()->id()) {
-            return response()->json(['message' => 'Unauthorized'], 403);
+            return response()->json([
+                'message' => 'عذراً، لا يمكن لأي شخص حذف التقييم إلا صاحبه، حتى الإدارة لا تملك هذه الصلاحية لضمان المصداقية.'
+            ], 403);
         }
 
         $bookRating->delete();
-        return response()->json(['message' => 'تم حذف التقييم بنجاح']);
+
+        return response()->json([
+            'message' => 'تم حذف تقييمك بنجاح'
+        ]);
     }
 }

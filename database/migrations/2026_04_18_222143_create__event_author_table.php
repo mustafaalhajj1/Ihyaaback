@@ -15,7 +15,7 @@ return new class extends Migration
     $table->foreignId('event_id')->constrained('events');
     $table->foreignId('author_id')->constrained('authors');
     $table->timestamp('Participation_time');
-    $table->string('Status(attended, declined, confirmed)', 25);
+    $table->enum('status', ['attended', 'declined', 'confirmed'])->default('confirmed');
 });
     }
 

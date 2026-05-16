@@ -1,52 +1,43 @@
 <?php
+
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Models\Booth;
-use App\Http\Requests\StoreBoothRequest;
-use App\Http\Requests\UpdateBoothRequest;
 use App\Http\Resources\BoothResource;
+use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
 class BoothController extends Controller
 {
-    // عرض جميع الأجنحة
+    // عرض الكل (متاح للجميع)
     public function index()
     {
         $booths = Booth::with(['publisher', 'fairEdition'])->get();
         return BoothResource::collection($booths);
     }
 
-    // إضافة جناح (Store)
-    public function store(StoreBoothRequest $request): JsonResponse
-    {
-        $booth = Booth::create($request->validated());
-        return response()->json([
-            'message' => 'تم إنشاء الجناح بنجاح',
-            'data'    => new BoothResource($booth->load(['publisher', 'fairEdition']))
-        ], 201);
-    }
-
-    // تحديث جناح (Update)
-    public function update(UpdateBoothRequest $request, Booth $booth): JsonResponse
-    {
-        $booth->update($request->validated());
-        return response()->json([
-            'message' => 'تم تحديث بيانات الجناح بنجاح',
-            'data'    => new BoothResource($booth->load(['publisher', 'fairEdition']))
-        ]);
-    }
-
-    // عرض جناح واحد
+    // عرض جناح واحد (متاح للجميع)
     public function show(Booth $booth)
     {
         return new BoothResource($booth->load(['publisher', 'fairEdition']));
     }
 
-    // حذف جناح
-    public function destroy(Booth $booth)
+    // تحديث الجناح (للأدمن فقط عبر الـ Middleware في الراوت)
+    public function update(Request $request, Booth $booth): JsonResponse
     {
-        $booth->delete();
-        return response()->json(['message' => 'تم حذف الجناح بنجاح']);
+        // التحقق من البيانات
+        $validated = $request->validate([
+            'location_description' => 'sometimes|string|max:255',
+            'publisher_id'         => 'sometimes|exists:publishers,id',
+            'fair_edition_id'      => 'sometimes|exists:fair_editions,id',
+            'hall_id'              => 'sometimes|exists:halls,id',
+        ]);
+
+        $booth->update($validated);
+
+        return response()->json([
+            'message' => 'تم تحديث بيانات الجناح بنجاح',
+            'data'    => new BoothResource($booth->load(['publisher', 'fairEdition']))
+        ]);
     }
 }

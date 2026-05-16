@@ -29,7 +29,7 @@ class Event extends Model
         'hall_name',
         'num_of_seats',
         'user_id',
-        'edition_id',
+        'fair_edition_id',
         'booth_id',
         'hall_id'
     ];
@@ -63,6 +63,6 @@ class Event extends Model
 
     public function fairEdition()
     {
-        return $this->belongsTo(FairEdition::class, 'edition_id');
+        return $this->belongsTo(FairEdition::class, 'fair_edition_id');
     }
 }

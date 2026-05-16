@@ -19,7 +19,7 @@ class Booth extends Model
     protected $fillable = [
         'location_description',
         'publisher_id',
-        'edition_id',
+        'fair_edition_id',
         'hall_id'
     ];
 
@@ -30,6 +30,6 @@ class Booth extends Model
 
     public function fairEdition()
     {
-        return $this->belongsTo(FairEdition::class, 'edition_id');
+        return $this->belongsTo(FairEdition::class, 'fair_edition_id');
     }
 }

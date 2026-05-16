@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('description', 500);
             $table->string('english_name', 255);
             $table->string('arabic_name', 255);
-            $table->integer('license_number');
+            $table->string('license_number');
             $table->string('email', 255);
 });
     }

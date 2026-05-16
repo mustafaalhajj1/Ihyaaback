@@ -8,7 +8,8 @@ class StoreFairEditionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+    // رجعيها true علطول لأن الـ Middleware هو المسؤول عن الفحص بالراوتس
+    return true; 
     }
 
     public function rules(): array

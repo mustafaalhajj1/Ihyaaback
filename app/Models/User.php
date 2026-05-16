@@ -30,7 +30,8 @@ class User extends Authenticatable
         'email',
         'password',
         'contact_info',
-        'role_id'
+        'role_id',
+        'publisher_id'
     ];
 
     protected $hidden = [
@@ -38,13 +39,11 @@ class User extends Authenticatable
         'remember_token',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-        ];
-    }
+    // احذف الدالة القديمة واستبدلها بهذا المتغير
+protected $casts = [
+    'email_verified_at' => 'datetime',
+    'password' => 'hashed',
+];
 
     // ================== العلاقات ==================
 

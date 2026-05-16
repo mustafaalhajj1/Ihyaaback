@@ -7,17 +7,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class FavoriteResource extends JsonResource
 {
-    public function toArray(Request $request): array
-    {
-        return [
-            'id' => $this->id,
-            'book_details' => [
-                'id'    => $this->book->id,
-                'title' => $this->book->title,
-                'price' => $this->book->price,
-                'image' => $this->book->image_url,
-            ],
-            'added_at' => $this->created_at ? $this->created_at->format('Y-m-d') : null,
-        ];
-    }
+    public function toArray($request): array
+{
+    return [
+        'id'         => $this->id,
+        // بيانات المستخدم (الاسم والإيميل)
+        'user_name'  => $this->user->name ?? 'N/A',
+        'user_email' => $this->user->email ?? 'N/A',
+
+        // بيانات الكتاب الذي أعجبه
+        'book_title' => $this->book->title ?? 'N/A',
+        
+        // يمكنك إضافة سعر الكتاب أو تصنيفه إذا كان ذلك مفيداً للإحصائيات
+        'category'   => $this->book->category->name ?? 'N/A',
+    ];
+}
 }

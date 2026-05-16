@@ -18,7 +18,7 @@ return new class extends Migration
     $table->string('bio', 1000);
     $table->date('birth_date');
     $table->date('death_date');
-    $table->string('image_path', 255);
+    $table->string('image_path')->nullable(); // أضيفي ميثود nullable
     $table->enum('gender', ['male', 'female']);
 });
     }
