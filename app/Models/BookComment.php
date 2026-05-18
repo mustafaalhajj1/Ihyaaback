@@ -12,7 +12,7 @@ class BookComment extends Model
 {
     use HasFactory;
 
-    protected $table = 'book_comment';
+    protected $table = 'book_comments';
     
     public $timestamps = false;
 

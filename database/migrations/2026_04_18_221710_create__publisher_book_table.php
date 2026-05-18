@@ -12,8 +12,8 @@ return new class extends Migration
     public function up(): void
     {
        Schema::create('publisher_book', function (Blueprint $table) {
-    $table->date('publish_date');
-    $table->string('edition', 255);
+    $table->date('publish_date')->nullable();
+    $table->string('edition', 255)->nullable();
     $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
     $table->foreignId('publisher_id')->constrained('publishers')->restrictOnDelete();
 });

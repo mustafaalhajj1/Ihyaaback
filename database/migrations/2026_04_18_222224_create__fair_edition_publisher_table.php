@@ -11,15 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-       Schema::create('fair_edition_publisher', function (Blueprint $table) {
-    $table->string('booth_number', 255);
-    $table->date('contractBooking_date');
-    $table->string('status', 255);
-    $table->string('attachments', 255);
-    $table->foreignId('booth_id')->constrained('booths');
-    $table->foreignId('fair_edition_id')->constrained('fair_editions');
-    $table->foreignId('publisher_id')->constrained('publishers');
-   
+      Schema::create('fair_edition_publisher', function (Blueprint $table) {
+    $table->id();
+    $table->foreignId('fair_edition_id')->constrained('fair_editions')->onDelete('cascade');
+    $table->foreignId('publisher_id')->constrained('publishers')->onDelete('cascade');
+    
+    // اجعلي هذه الحقول قابلة لتكون فارغة (Nullable)
+    $table->foreignId('booth_id')->nullable()->constrained('booths')->onDelete('set null');
+    $table->string('booth_number')->nullable(); 
+    $table->string('attachments')->nullable();
+    $table->date('contractBooking_date')->nullable();
+    
+    $table->string('status', 20)->default('pending');
+    $table->timestamps();
 });
     }
 

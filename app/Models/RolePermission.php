@@ -5,6 +5,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
+use App\Models\Role;
+use App\Models\Permission;
+
 class RolePermission extends Model
 {
     use HasFactory;
@@ -18,4 +21,20 @@ class RolePermission extends Model
         'is_granted',
         'granted_at'
     ];
+
+    // ================== العلاقات المضافة ==================
+
+    /**
+     * السجل في جدول الكسر ينتمي إلى دور محدد (Role)
+     */
+    public function role()
+    {
+        return $this->belongsTo(Role::class, 'role_id');
+        
+    }
+
+    public function permission()
+    {
+        return $this->belongsTo(Permission::class, 'permission_id');
+    }
 }

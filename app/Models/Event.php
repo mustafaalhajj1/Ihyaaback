@@ -11,7 +11,8 @@ use App\Models\EventRating;
 use App\Models\EventComment;
 use App\Models\Author;
 use App\Models\FairEdition;
-
+use App\Models\Hall;  
+use App\Models\Booth;
 
 class Event extends Model
 {
@@ -21,6 +22,7 @@ class Event extends Model
     
     public $timestamps = false;
 
+    // تم إضافة حقل الـ 'type' هنا لكي يسمح لارافيل بحفظه وتعديله
     protected $fillable = [
         'title',
         'description',
@@ -29,11 +31,23 @@ class Event extends Model
         'hall_name',
         'num_of_seats',
         'user_id',
-        'edition_id',
+        'fair_edition_id',
         'booth_id',
-        'hall_id'
+        'hall_id',
+        'type' // الحقل المخصص لنوع الفعالية المضاف حديثاً
     ];
 
+    /**
+     * قائمة الأنواع المتاحة للفعاليات (Enum Values) للرجوع إليها في ملفات الـ Requests أو الـ Validation
+     */
+    public static $types = [
+        'سياسية',
+        'تاريخية',
+        'شعرية',
+        'مسرح أطفال',
+        'توقيع كتب',
+        'متنوعة'
+    ];
 
     public function bookings()
     {
@@ -63,6 +77,20 @@ class Event extends Model
 
     public function fairEdition()
     {
-        return $this->belongsTo(FairEdition::class, 'edition_id');
+        return $this->belongsTo(FairEdition::class, 'fair_edition_id');
+    }
+
+    public function hall()
+    {
+        return $this->belongsTo(Hall::class, 'hall_id');
+    }
+
+    public function booth()
+    {
+        return $this->belongsTo(Booth::class, 'booth_id');
     }
 }
+
+
+
+

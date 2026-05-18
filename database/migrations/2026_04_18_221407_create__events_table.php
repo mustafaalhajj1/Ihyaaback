@@ -16,9 +16,20 @@ return new class extends Migration
             $table->time('time');
             $table->string('hall_name', 255);
             $table->integer('num_of_seats');
+            
+            // إضافة حقل الـ Enum المخصص لنوع الفعالية
+            $table->enum('type', [
+                'سياسية',
+                'تاريخية',
+                'شعرية',
+                'مسرح أطفال',
+                'توقيع كتب',
+                'متنوعة'
+            ])->default('متنوعة');
+
             $table->foreignId('user_id')->constrained('users');
             $table->foreignId('fair_edition_id')->constrained('fair_editions');
-            $table->foreignId('booth_id')->constrained('booths');
+            $table->foreignId('booth_id')->nullable()->constrained('booths'); // اختياري
             $table->foreignId('hall_id')->constrained('halls');
         });
     }

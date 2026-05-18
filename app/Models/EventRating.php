@@ -13,8 +13,8 @@ class EventRating extends Model
     use HasFactory;
 
     protected $table = 'event_ratings';
-    
-    public $timestamps = false;
+    const UPDATED_AT = null;
+    public $timestamps = true;
 
     protected $fillable = [
         'user_id',

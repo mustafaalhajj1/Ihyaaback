@@ -6,7 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreCategoryRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+{
+    return true; // نتركها true لأن الميدل وير في الراوت هو من يفحص الصلاحية
+}
 
     public function rules(): array
     {

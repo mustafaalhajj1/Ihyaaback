@@ -6,19 +6,63 @@ use App\Models\Event;
 use App\Http\Resources\EventResource;
 use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
+use Illuminate\Http\Request;
 
 class EventController extends Controller
 {
-    public function index()
+    /**
+     * عرض جميع الفعاليات وإتاحة البحث والفلترة للجميع (زوار ومسجلين)
+     */
+    public function index(Request $request)
     {
-        // جلب الفعاليات مع عدد الحجوزات لحساب المقاعد المتاحة
-        $events = Event::withCount('bookings')->get();
+        // 1. بناء الاستعلام الأساسي وتحميل العلاقات مسبقاً (Eager Loading) لمنع مشكلة N+1
+        // جلب الفعاليات مع علاقات المكان والدورة وعدد الحجوزات لحساب المقاعد المتاحة
+        $query = Event::with(['hall', 'booth', 'fairEdition', 'authors'])
+                      ->withCount('bookings');
+
+        // 2. البحث النصي بالعنوان مع ميزة تسوية الحروف العربية (REGEXP)
+        $query->when($request->title, function ($q, $title) {
+            $regexPattern = preg_replace('/[أاإآ]/u', '[أاإآ]', $title);
+            $regexPattern = preg_replace('/[ةه]/u', '[ةه]', $regexPattern);
+            $regexPattern = preg_replace('/[ىي]/u', '[ىي]', $regexPattern);
+
+            $q->where('title', 'REGEXP', $regexPattern);
+        });
+
+        // 3. الفلترة حسب القاعة (Hall ID)
+        $query->when($request->hall_id, function ($q, $hallId) {
+            $q->where('hall_id', $hallId);
+        });
+
+        // 4. الفلترة حسب تاريخ الفعالية (Date)
+        $query->when($request->date, function ($q, $date) {
+            $q->whereDate('date', $date);
+        });
+
+        // 5. الفلترة الذكية حسب نوع الفعالية الـ Enum (سياسية، تاريخية، شعرية...) مع تسوية الحروف
+        $query->when($request->type, function ($q, $type) {
+            $regexPattern = preg_replace('/[أاإآ]/u', '[أاإآ]', $type);
+            $regexPattern = preg_replace('/[ةه]/u', '[ةه]', $regexPattern);
+            $regexPattern = preg_replace('/[ىي]/u', '[ىي]', $regexPattern);
+
+            $q->where('type', 'REGEXP', $regexPattern);
+        });
+
+        // 6. الترتيب من الأقرب للأبعد زمنياً وتطبيق الترقيم (Pagination) بدلاً من get()
+        $events = $query->orderBy('date', 'asc')
+                        ->orderBy('time', 'asc')
+                        ->paginate(15);
+
+        // 7. إرجاع النتائج عبر الـ Resource بتنسيق JSON الموحد مع بيانات الترقيم كاملة
         return response()->json([
             'status' => true,
-            'data'   => EventResource::collection($events)
-        ]);
+            'data'   => EventResource::collection($events)->response()->getData(true)
+        ], 200);
     }
 
+    /**
+     * جدولة فعالية جديدة
+     */
     public function store(StoreEventRequest $request)
     {
         $event = Event::create($request->validated());
@@ -29,19 +73,25 @@ class EventController extends Controller
         ], 201);
     }
 
+    /**
+     * عرض تفاصيل فعالية واحدة
+     */
     public function show($id)
     {
         // تحميل كافة التفاصيل عند عرض فعالية واحدة
-        $event = Event::with(['authors', 'fairEdition', 'comments'])
-                    ->withCount('bookings')
-                    ->findOrFail($id);
+        $event = Event::with(['authors', 'fairEdition', 'comments', 'hall', 'booth'])
+                      ->withCount('bookings')
+                      ->findOrFail($id);
                     
         return response()->json([
             'status' => true,
             'data' => new EventResource($event)
-        ]);
+        ], 200);
     }
 
+    /**
+     * تحديث بيانات الفعالية
+     */
     public function update(UpdateEventRequest $request, $id)
     {
         $event = Event::findOrFail($id);
@@ -51,14 +101,17 @@ class EventController extends Controller
             'status' => true,
             'message' => 'Event updated successfully',
             'data' => new EventResource($event)
-        ]);
+        ], 200);
     }
 
+    /**
+     * إلغاء الفعالية وحذفها
+     */
     public function destroy($id)
     {
         $event = Event::findOrFail($id);
         
-        // فك الارتباط بالمؤلفين والحجوزات قبل الحذف
+        // فك الارتباط بالمؤلفين والحجوزات قبل الحذف لضمان سلامة قيد البيانات (Integrity)
         $event->authors()->detach();
         $event->bookings()->delete(); // حذف الحجوزات المرتبطة
         
@@ -67,6 +120,6 @@ class EventController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Event cancelled and deleted'
-        ]);
+        ], 200);
     }
 }

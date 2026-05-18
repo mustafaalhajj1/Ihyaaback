@@ -3,65 +3,64 @@
 namespace App\Http\Controllers;
 
 use App\Models\Author;
-use App\Http\Resources\AuthorResource;
-use App\Http\Requests\StoreAuthorRequest;
-use App\Http\Requests\UpdateAuthorRequest;
+use Illuminate\Http\Request;
 
 class AuthorController extends Controller
 {
+    // عرض الكل
     public function index()
     {
-        $authors = Author::all();
-        return response()->json([
-            'status' => true,
-            'data'   => AuthorResource::collection($authors)
+        return response()->json(Author::with('books')->get(), 200);
+    }
+
+    // إضافة مؤلف جديد
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'nationality' => 'nullable|string',
+            'bio' => 'nullable|string',
+            'birth_date' => 'nullable|date',
+            'death_date' => 'nullable|date',
+            'gender' => 'required|in:male,female',
+            'image_path' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
         ]);
+
+        if ($request->hasFile('image_path')) {
+            $validated['image_path'] = $request->file('image_path')->store('authors', 'public');
+        }
+
+        $author = Author::create($validated);
+        return response()->json($author, 201);
     }
 
-    public function store(StoreAuthorRequest $request)
+    // عرض مؤلف واحد
+    public function show(Author $author)
     {
-        $author = Author::create($request->validated());
-        return response()->json([
-            'status' => true,
-            'message' => 'Author created successfully',
-            'data' => new AuthorResource($author)
-        ], 201);
+        return response()->json($author->load('books', 'events'), 200);
     }
 
-    public function show($id)
+    // تعديل بيانات مؤلف
+    public function update(Request $request, Author $author)
     {
-        $author = Author::with(['books', 'events'])->findOrFail($id);
-        return response()->json([
-            'status' => true,
-            'data' => new AuthorResource($author)
+        $validated = $request->validate([
+            'name' => 'string|max:255',
+            'gender' => 'in:male,female',
+            'image_path' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
         ]);
+
+        if ($request->hasFile('image_path')) {
+            $validated['image_path'] = $request->file('image_path')->store('authors', 'public');
+        }
+
+        $author->update($validated);
+        return response()->json($author, 200);
     }
 
-    public function update(UpdateAuthorRequest $request, $id)
+    // حذف مؤلف (للأدمن فقط حسب الـ Routes)
+    public function destroy(Author $author)
     {
-        $author = Author::findOrFail($id);
-        $author->update($request->validated());
-        
-        return response()->json([
-            'status' => true,
-            'message' => 'Author updated successfully',
-            'data' => new AuthorResource($author)
-        ]);
-    }
-
-    public function destroy($id)
-    {
-        $author = Author::findOrFail($id);
-        
-        // فك الارتباط بالكتب والفعاليات في الجداول الوسيطة أولاً
-        $author->books()->detach();
-        $author->events()->detach();
-        
         $author->delete();
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Author deleted successfully'
-        ]);
+        return response()->json(['message' => 'Author deleted successfully'], 200);
     }
 }

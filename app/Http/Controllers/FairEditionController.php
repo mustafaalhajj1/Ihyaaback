@@ -1,7 +1,7 @@
 <?php
+
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Models\FairEdition;
 use App\Http\Requests\StoreFairEditionRequest;
 use App\Http\Requests\UpdateFairEditionRequest;
@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 
 class FairEditionController extends Controller
 {
+    // ملاحظة: حذفنا الـ __construct والـ middleware من هنا لمنع الـ Error
+    
     public function index()
     {
         $editions = FairEdition::withCount(['booths', 'events'])->get();
@@ -39,7 +41,7 @@ class FairEditionController extends Controller
         return new FairEditionResource($fairEdition->loadCount(['booths', 'events']));
     }
 
-    public function destroy(FairEdition $fairEdition)
+    public function destroy(FairEdition $fairEdition): JsonResponse
     {
         $fairEdition->delete();
         return response()->json(['message' => 'Fair edition deleted successfully']);

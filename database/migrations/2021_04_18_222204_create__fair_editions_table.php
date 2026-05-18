@@ -16,9 +16,9 @@ return new class extends Migration
     $table->date('start_date');
     $table->date('end_date');
     $table->string('location_details', 255);
-    $table->string('theme', 255);
-    $table->string('status(upcoming,active,completed)', 255);
-    $table->string('map_url', 255);
+    $table->string('theme')->nullable(); // نجعله اختياري
+    $table->string('status', 20)->default('upcoming')->comment('upcoming, active, completed');
+    $table->string('map_url')->nullable();
 });
     }
 

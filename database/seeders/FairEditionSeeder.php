@@ -17,7 +17,7 @@ class FairEditionSeeder extends Seeder
         'end_date' => '2026-06-15',
         'location_details' => 'مركز المعارض الدولي - دمشق',
         'theme' => 'إحياء الثقافة والقراءة',
-        'status(upcoming,active,completed)' => 'upcoming',
+        'status' => 'upcoming',
         'map_url' => 'https://maps.example.com/fair-plan'
     ]);
 }

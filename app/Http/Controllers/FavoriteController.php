@@ -8,13 +8,25 @@ use Illuminate\Http\Request;
 
 class FavoriteController extends Controller
 {
-    // عرض مفضلات المستخدم الحالي
-    public function index()
-    {
-        $favorites = Favorite::where('user_id', auth()->id())->with('book')->get();
-        return FavoriteResource::collection($favorites);
+
+public function index()
+{
+    $user = auth()->user();
+
+    // استخدمنا strtolower لضمان نجاح المقارنة سواء كانت Admin أو admin
+    if ($user->role && strtolower($user->role->role_name) === 'admin') {
+        // الأدمن يرى كل شيء
+        $allFavorites = Favorite::with(['user', 'book'])->get();
+        return FavoriteResource::collection($allFavorites);
     }
 
+    // المستخدم العادي أو الناشر يرى مفضلته فقط
+    $myFavorites = Favorite::where('user_id', $user->id)
+                            ->with('book')
+                            ->get();
+
+    return FavoriteResource::collection($myFavorites);
+}
     // إضافة أو حذف كتاب من المفضلة (Toggle)
     public function store(Request $request)
     {

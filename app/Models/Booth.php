@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 use App\Models\Publisher;
 use App\Models\FairEdition;
+use App\Models\Hall;  
+use App\Models\Event;
 
 class Booth extends Model
 {
@@ -19,7 +21,7 @@ class Booth extends Model
     protected $fillable = [
         'location_description',
         'publisher_id',
-        'edition_id',
+        'fair_edition_id',
         'hall_id'
     ];
 
@@ -30,6 +32,20 @@ class Booth extends Model
 
     public function fairEdition()
     {
-        return $this->belongsTo(FairEdition::class, 'edition_id');
+        return $this->belongsTo(FairEdition::class, 'fair_edition_id');
+
+    }
+    public function hall()
+    {
+        return $this->belongsTo(Hall::class, 'hall_id');
+        // ملاحظة: إذا كان اسم الحقل بالمخطط هو Hallhall_id استبدل 'hall_id' به
+    }
+
+    /**
+     * الجناح الواحد يمكن أن يستضيف العديد من الفعاليات (واحد إلى متعدد)
+     */
+    public function events()
+    {
+        return $this->hasMany(Event::class, 'booth_id');
     }
 }

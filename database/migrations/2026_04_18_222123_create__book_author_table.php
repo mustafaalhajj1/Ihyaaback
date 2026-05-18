@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('book_author', function (Blueprint $table) {
     $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
     $table->foreignId('author_id')->constrained('authors')->restrictOnDelete();
-    $table->string('Contribution_Type', 255);
+    $table->string('Contribution_Type', 255)->nullable();
 });
     }
 

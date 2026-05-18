@@ -3,35 +3,37 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory; 
 
-use App\Models\FairEdition;
 use App\Models\Publisher;
+use App\Models\FairEdition;
 use App\Models\Booth;
 
 class FairEditionPublisher extends Model
 {
     use HasFactory;
 
-    protected $table = 'fair_edition_publisher';
-    public $timestamps = false;
+    // تأكدي أن اسم الجدول في الـ Migration هو بالجمع كما اتفقنا سابقا (plural)
+    protected $table = 'fair_edition_publisher'; 
+
+    public $timestamps = true; // يفضل تركها true لمعرفة تاريخ التسجيل، إلا إذا كنتِ متأكدة من إيقافها
 
     protected $fillable = [
-        'edition_id',
+        'fair_edition_id', // توحيد الاسم ليتناسب مع معايير لارافيل
         'publisher_id',
-        'booth_number',
+        'booth_id',        // يجب إضافة الـ ID الخاص بالعلاقة وليس فقط رقم الجناح
+        'booth_number',    // إذا كان مجرد رقم نصي
         'status',
         'attachments',
         'contractBooking_date',
-        'fair_edition_id'
-        
     ];
 
     // ================== العلاقات ==================
 
     public function fairEdition()
     {
-        return $this->belongsTo(FairEdition::class, 'edition_id');
+        // استخدام fair_edition_id ليتناسب مع اسم الموديل والعلاقة
+        return $this->belongsTo(FairEdition::class, 'fair_edition_id');
     }
 
     public function publisher()
