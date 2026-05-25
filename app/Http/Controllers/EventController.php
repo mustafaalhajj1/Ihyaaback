@@ -16,9 +16,8 @@ class EventController extends Controller
     public function index(Request $request)
     {
         // 1. بناء الاستعلام الأساسي وتحميل العلاقات مسبقاً (Eager Loading) لمنع مشكلة N+1
-        // جلب الفعاليات مع علاقات المكان والدورة وعدد الحجوزات لحساب المقاعد المتاحة
         $query = Event::with(['hall', 'booth', 'fairEdition', 'authors'])
-                      ->withCount('bookings');
+                    ->withCount('bookings');
 
         // 2. البحث النصي بالعنوان مع ميزة تسوية الحروف العربية (REGEXP)
         $query->when($request->title, function ($q, $title) {
@@ -48,16 +47,16 @@ class EventController extends Controller
             $q->where('type', 'REGEXP', $regexPattern);
         });
 
-        // 6. الترتيب من الأقرب للأبعد زمنياً وتطبيق الترقيم (Pagination) بدلاً من get()
+        // 6. الترتيب من الأقرب للأبعد زمنياً وتطبيق الترقيم (Pagination)
         $events = $query->orderBy('date', 'asc')
                         ->orderBy('time', 'asc')
                         ->paginate(15);
 
-        // 7. إرجاع النتائج عبر الـ Resource بتنسيق JSON الموحد مع بيانات الترقيم كاملة
+        // 7. إرجاع النتائج مع منع تشفير النصوص العربية داخل مصفوفة الـ Pagination والبيانات
         return response()->json([
             'status' => true,
             'data'   => EventResource::collection($events)->response()->getData(true)
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -66,11 +65,12 @@ class EventController extends Controller
     public function store(StoreEventRequest $request)
     {
         $event = Event::create($request->validated());
+        
         return response()->json([
             'status' => true,
-            'message' => 'Event scheduled successfully',
+            'message' => 'تم جدولة الفعالية بنجاح.',
             'data' => new EventResource($event)
-        ], 201);
+        ], 201, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -86,7 +86,7 @@ class EventController extends Controller
         return response()->json([
             'status' => true,
             'data' => new EventResource($event)
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -99,9 +99,9 @@ class EventController extends Controller
         
         return response()->json([
             'status' => true,
-            'message' => 'Event updated successfully',
+            'message' => 'تم تحديث بيانات الفعالية بنجاح.',
             'data' => new EventResource($event)
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -113,13 +113,13 @@ class EventController extends Controller
         
         // فك الارتباط بالمؤلفين والحجوزات قبل الحذف لضمان سلامة قيد البيانات (Integrity)
         $event->authors()->detach();
-        $event->bookings()->delete(); // حذف الحجوزات المرتبطة
+        $event->bookings()->delete(); 
         
         $event->delete();
 
         return response()->json([
             'status' => true,
-            'message' => 'Event cancelled and deleted'
-        ], 200);
+            'message' => 'تم إلغاء الفعالية وحذفها من النظام الشامل.'
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 }

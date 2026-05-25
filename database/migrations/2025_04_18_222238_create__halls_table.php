@@ -9,14 +9,15 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-   public function up(): void
-{
-    Schema::create('halls', function (Blueprint $table) {
-        $table->id(); // هذا سينشئ عمود اسمه id تلقائياً وهو المطلوب للربط
-        $table->string('Location_description', 255);
-        $table->string('name', 255);
-    });
-}
+    public function up(): void
+    {
+        Schema::create('halls', function (Blueprint $table) {
+            $table->id(); // المعرف الفريد التلقائي (الأساسي للربط)
+            $table->string('name', 255)->unique(); // اسم القاعة (فريد لمنع التكرار وسريع في البحث)
+            $table->string('Location_description', 255); // وصف الموقع الكروكي للقاعة
+        });
+    }
+
     /**
      * Reverse the migrations.
      */

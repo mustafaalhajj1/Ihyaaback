@@ -7,7 +7,7 @@ use App\Http\Controllers\{
     FairEditionController, RoleController, PermissionController, BookCommentController,
     BookRatingController, EventCommentController, EventRatingController,
     EventBookingController, FavoriteController, NotificationController,
-    FairEditionPublisherController, DashboardController
+    FairEditionPublisherController, DashboardController, MapController
 };
 
 Route::prefix('v1')->group(function () {
@@ -19,6 +19,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/register/visitor', [UserController::class, 'registerVisitor']);
     Route::post('/register', [UserController::class, 'store']); 
 
+    // استعراض البيانات الأساسية للمعرض (للزوار العاديين والمسجلين)
     Route::get('books', [BookController::class, 'index']);
     Route::get('books/{book}', [BookController::class, 'show']);
     
@@ -43,6 +44,7 @@ Route::prefix('v1')->group(function () {
     Route::get('fair-editions', [FairEditionController::class, 'index']);
     Route::get('fair-editions/{fairEdition}', [FairEditionController::class, 'show']);
 
+    // قراءة التعليقات متاحة للجميع عامةً
     Route::get('book-comments', [BookCommentController::class, 'index']);
     Route::get('event-comments', [EventCommentController::class, 'index']);
 
@@ -54,55 +56,74 @@ Route::prefix('v1')->group(function () {
         
         Route::post('/logout', [UserController::class, 'logout']);
 
-        // التفاعل للمستخدمين المسجلين
+        // 🗺️ مسارات الخريطة التفاعلية والبحث الذكي عن دور النشر والأجنحة
+        Route::prefix('map')->group(function () {
+            Route::get('/overview', [MapController::class, 'getMapOverview']);       // جلب المخطط (للمسجلين فقط)
+            Route::get('/search', [MapController::class, 'searchPublisherLocation']); // البحث الذكي (للمسجلين فقط)
+        });
+
+        // التفاعل والتقييمات للمستخدمين المسجلين (التوكين مطلوب)
+        $exceptRoutes = ['index', 'show'];
         Route::apiResource('favorites', FavoriteController::class);
-        Route::apiResource('book-ratings', BookRatingController::class)->except(['index', 'show']);
-        Route::apiResource('event-ratings', EventRatingController::class)->except(['index', 'show']);
-        Route::apiResource('book-comments', BookCommentController::class)->except(['index', 'show']);
-        Route::apiResource('event-comments', EventCommentController::class)->except(['index', 'show']);
+        Route::apiResource('book-ratings', BookRatingController::class)->except($exceptRoutes);
+        Route::apiResource('event-ratings', EventRatingController::class)->except($exceptRoutes);
+        Route::apiResource('book-comments', BookCommentController::class)->except($exceptRoutes);
+        Route::apiResource('event-comments', EventCommentController::class)->except($exceptRoutes);
         
         Route::apiResource('notifications', NotificationController::class);
+        
+        // نظام الحجوزات والجدول الشخصي 
         Route::apiResource('event-bookings', EventBookingController::class);
 
-        // إدارة الحساب الشخصي
-        Route::apiResource('users', UserController::class)->only(['show', 'update', 'destroy']);
+        // إدارة الحساب الشخصي 
+        Route::get('users/profile/{user}', [UserController::class, 'show']);
+        Route::put('users/profile/{user}', [UserController::class, 'update']);
+        Route::delete('users/profile/{user}', [UserController::class, 'destroy']);
 
         // ------------------------------------------------------
         // أ) صلاحيات الناشر والمسؤول (Publisher & Admin)
         // ------------------------------------------------------
-        Route::middleware('checkRole:Publisher,Admin')->group(function () {
-            // [تم التعديل] توجيه مسار الإحصائيات الرئيسي إلى دالة index المصححة
+        // 🔥 أضفنا use ($exceptRoutes) هنا ليتم التعرف على المتغير داخل الـ Group
+        Route::middleware('checkRole:Publisher,Admin')->group(function () use ($exceptRoutes) {
             Route::get('dashboard/stats', [DashboardController::class, 'index']);
 
-            // بقية العمليات الإدارية المشتركة
-            Route::apiResource('books', BookController::class)->except(['index', 'show']);
+            Route::apiResource('books', BookController::class)->except($exceptRoutes);
             Route::apiResource('authors', AuthorController::class)->except(['index', 'show', 'destroy']);
-            Route::apiResource('categories', CategoryController::class)->except(['index', 'show']);
-            Route::apiResource('booths', BoothController::class)->except(['index', 'show']);
-            Route::apiResource('halls', HallController::class)->except(['index', 'show']);
-            Route::apiResource('fair-editions', FairEditionController::class)->except(['index', 'show']);
+            Route::apiResource('categories', CategoryController::class)->except($exceptRoutes);
+            Route::apiResource('booths', BoothController::class)->except($exceptRoutes);
+            Route::apiResource('halls', HallController::class)->except($exceptRoutes);
+            Route::apiResource('fair-editions', FairEditionController::class)->except($exceptRoutes);
             Route::apiResource('fair-edition-publishers', FairEditionPublisherController::class);
         });
 
         // ------------------------------------------------------
         // ب) صلاحيات المسؤول فقط (Admin Only)
         // ------------------------------------------------------
-        Route::middleware('checkRole:Admin')->group(function () {
-            
-            // [إضافة جديدة] مسارات لوحة التحكم الخاصة بطلبات ترقية الحسابات وحجوزات الأجنحة للأدمن فقط
+        // 🔥 أضفنا use ($exceptRoutes) هنا أيضاً لأن هذه المجموعة تستخدمه بالداخل
+        Route::middleware('checkRole:Admin')->group(function () use ($exceptRoutes) {
             Route::get('dashboard/pending-requests', [DashboardController::class, 'pendingRequests']);
             Route::post('dashboard/handle-request', [DashboardController::class, 'handleRequest']);
 
             Route::delete('authors/{author}', [AuthorController::class, 'destroy']);
-            Route::get('users', [UserController::class, 'index']); 
             Route::apiResource('roles', RoleController::class);
             Route::apiResource('permissions', PermissionController::class);
             
-            Route::apiResource('events', EventController::class)->except(['index', 'show']);
-            Route::apiResource('publishers', PublisherController::class)->except(['index', 'show']);
+            Route::apiResource('events', EventController::class)->except($exceptRoutes);
+            Route::apiResource('publishers', PublisherController::class)->except($exceptRoutes);
             
-            Route::apiResource('users', UserController::class); 
+            Route::get('users', [UserController::class, 'index']);
+            Route::apiResource('users', UserController::class)->except(['index', 'show', 'update', 'destroy']); 
         });
+    });
+
+    // ==========================================================
+    // 3. مسار مسك الأخطاء التلقائي للمستخدمين غير المسجلين (Fallback)
+    // ==========================================================
+    Route::fallback(function () {
+        return response()->json([
+            'status'  => false,
+            'message' => 'عذراً، الرابط غير صحيح أو ليس لديك صلاحية للوصول (يرجى إرسال التوكين الصحيح).'
+        ], 404, [], JSON_UNESCAPED_UNICODE);
     });
 
 });

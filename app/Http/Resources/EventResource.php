@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Carbon\Carbon;
 
 class EventResource extends JsonResource
 {
@@ -12,8 +13,11 @@ class EventResource extends JsonResource
             'id'             => $this->id,
             'title'          => $this->title,
             'description'    => $this->description,
-            'event_date'     => $this->date,
-            'event_time'     => $this->time,
+            
+            // 🔥 التعديل هنا: تنسيق التاريخ والوقت بشكل نظيف ومقروء
+            'event_date'     => $this->date ? Carbon::parse($this->date)->format('Y-m-d') : null,
+            'event_time'     => $this->time ? Carbon::parse($this->time)->format('H:i:s') : null,
+            
             'hall'           => $this->hall_name,
             'seats'          => [
                 'total'      => $this->num_of_seats,
