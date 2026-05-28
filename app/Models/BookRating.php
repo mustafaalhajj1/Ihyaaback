@@ -5,14 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
-use App\Models\User;
-use App\Models\Book;
-
 class BookRating extends Model
 {
     use HasFactory;
 
-    protected $table = 'book_Ratings';
+    protected $table = 'book_ratings'; // تأكيد الأحرف الصغيرة لتطابق الـ Migration
     
     public $timestamps = false;
 
@@ -22,8 +19,6 @@ class BookRating extends Model
         'rating_value',
         'created_at'
     ];
-
-    // ================== العلاقات ==================
 
     public function user()
     {

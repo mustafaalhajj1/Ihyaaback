@@ -27,10 +27,11 @@ return new class extends Migration
                 'متنوعة'
             ])->default('متنوعة');
 
-            $table->foreignId('user_id')->constrained('users');
-            $table->foreignId('fair_edition_id')->constrained('fair_editions');
-            $table->foreignId('booth_id')->nullable()->constrained('booths'); // اختياري
-            $table->foreignId('hall_id')->constrained('halls');
+            // العلاقات المحمية برمجياً مع ميزة الحذف المتتالي (Cascade) لمنع أخطاء السيرفر المستقبلية
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('fair_edition_id')->constrained('fair_editions')->onDelete('cascade');
+            $table->foreignId('booth_id')->nullable()->constrained('booths')->onDelete('set null'); // إذا حُذف الجناح لا تُحذف الفعالية بل تصبح null
+            $table->foreignId('hall_id')->constrained('halls')->onDelete('cascade');
         });
     }
 

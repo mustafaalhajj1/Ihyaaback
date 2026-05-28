@@ -7,12 +7,13 @@ use App\Models\Book;
 use App\Models\Booth;
 use App\Models\Event;
 use App\Models\EventBooking;
+use App\Models\Publisher;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
-    /**
+    /*
      * 1. جلب الإحصائيات العامة والتقارير الذكية المتقدمة للوحة التحكم (الرئيسية)
      */
     public function index(): JsonResponse
@@ -36,17 +37,22 @@ class DashboardController extends Controller
                 ];
             });
 
-        // --- ثانياً: التقارير الذكية المتقدمة عبر الـ Collections (آمنة من أخطاء الـ SQL) ---
+        // --- ثانياً: التقارير الذكية المتقدمة عبر الـ Collections ---
 
-        // 1. تقرير الكتب الأعلى تقييماً
-        $topRatedBooks = Book::with(['publishers', 'bookRatings'])
+        // 1. تقرير الكتب الأعلى تقييماً (🔥 تم التعديل هنا ليتوافق مع علاقة الـ publishers المتعددة عندك)
+        $topRatedBooks = Book::with(['publishers', 'bookRatings']) 
             ->get()
             ->map(function ($book) {
                 $avgRating = $book->bookRatings->avg('rating') ?? $book->bookRatings->avg('rate') ?? 0;
+                
+                // جلب اسم أول دار نشر مرتبطة بالكتاب من علاقة الـ belongsToMany عندك
+                $firstPublisher = $book->publishers->first();
+                $publisherName = $firstPublisher ? ($firstPublisher->arabic_name ?? $firstPublisher->name) : 'غير محدد';
+
                 return [
                     'id'             => $book->id,
                     'title'          => $book->title,
-                    'publisher_name' => $book->publishers->first()->arabic_name ?? 'غير محدد', 
+                    'publisher_name' => $publisherName, 
                     'average_rating' => round($avgRating, 1)
                 ];
             })
@@ -54,31 +60,42 @@ class DashboardController extends Controller
             ->take(5)
             ->values();
 
-        // 2. الناشرون الأكثر نشاطاً
-        $mostActivePublishers = User::where('role_id', 2)
-            ->withCount('books') 
+        // 2. دور النشر الأكثر نشاطاً
+        $mostActivePublishers = Publisher::withCount('books') 
             ->orderBy('books_count', 'desc')
             ->take(5)
             ->get()
             ->map(function ($publisher) {
                 return [
                     'id'             => $publisher->id,
-                    'publisher_name' => $publisher->name, 
+                    'publisher_name' => $publisher->arabic_name, 
                     'email'          => $publisher->email,
                     'total_books'    => $publisher->books_count
                 ];
             });
 
-        // 3. الفعاليات الأعلى تقييماً
-        $topRatedEvents = Event::with('ratings')
+        // 3. الفعاليات الأعلى تقييماً مع تقرير المقاعد المحجوزة والمتبقية (متوافق 100% مع موديل الـ Event الخاص بك)
+        $topRatedEvents = Event::with(['ratings', 'bookings']) 
             ->get()
             ->map(function ($event) {
                 $avgRating = $event->ratings->avg('rating') ?? $event->ratings->avg('rate') ?? 0;
+                
+                // حسابات المقاعد ديناميكياً بناءً على حقل num_of_seats الموجود بجدولك
+                $totalSeats = $event->num_of_seats ?? 100; 
+                $reservedSeats = $event->bookings->count(); 
+                $remainingSeats = max(0, $totalSeats - $reservedSeats); 
+
                 return [
-                    'id'             => $event->id,
-                    'title'          => $event->title,
-                    'type'           => $event->type ?? 'متنوعة', 
-                    'average_rating' => round($avgRating, 1)
+                    'id'              => $event->id,
+                    'title'           => $event->title,
+                    'type'            => $event->type ?? 'متنوعة', 
+                    'average_rating'  => round($avgRating, 1),
+                    'seats_report'    => [ 
+                        'total_seats'     => $totalSeats,      
+                        'reserved_seats'  => $reservedSeats,   
+                        'remaining_seats' => $remainingSeats,  
+                        'is_full'         => $remainingSeats === 0
+                        ]
                 ];
             })
             ->sortByDesc('average_rating')
@@ -91,15 +108,15 @@ class DashboardController extends Controller
             'data' => [
                 'counters' => [
                     'total_books'      => Book::count(),
-                    'total_publishers' => User::where('role_id', 2)->count(),
-                    'total_visitors'   => User::where('role_id', 3)->count(),
+                    'total_publishers' => Publisher::count(), 
+                    'total_visitors'   => User::where('role_id', 3)->count(), 
                     'total_events'     => Event::count(),
                     'total_bookings'   => EventBooking::count(),
                 ],
                 'booths_summary' => [
-                    'total'     => $totalBooths,
-                    'reserved'  => $reservedBooths,
-                    'available' => $availableBooths,
+                    'total'          => $totalBooths,
+                    'reserved'       => $reservedBooths,
+                    'available'      => $availableBooths,
                     'occupancy_rate' => $totalBooths > 0 ? round(($reservedBooths / $totalBooths) * 100, 2) . '%' : '0%'
                 ],
                 'latest_activities' => $latestBookings,
@@ -107,13 +124,13 @@ class DashboardController extends Controller
                 'reports' => [
                     'top_rated_books'        => $topRatedBooks,
                     'most_active_publishers' => $mostActivePublishers,
-                    'top_rated_events'       => $topRatedEvents
+                    'top_rated_events'       => $topRatedEvents 
                 ]
             ]
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
-    /**
+    /*
      * 2. عرض طلبات الأجنحة المحجوزة في المعرض بانتظار المراجعة
      */
     public function pendingRequests(): JsonResponse
@@ -130,7 +147,7 @@ class DashboardController extends Controller
                 'pending_publishers_upgrades' => $pendingPublishers,
                 'pending_booth_reservations'  => $pendingBooths
             ]
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -142,10 +159,9 @@ class DashboardController extends Controller
             'target_type'  => 'required|in:upgrade,booth', 
             'target_id'    => 'required|integer',          
             'action'       => 'required|in:approve,reject',
-            'publisher_id' => 'required_if:target_type,booth|integer|exists:users,id' // التحقق من وجود الناشر إذا كان المستهدف جناحاً
+            'publisher_id' => 'required_if:target_type,booth|integer|exists:publishers,id' 
         ]);
 
-        // معالجة ترقية الحساب
         if ($request->target_type === 'upgrade') {
             $user = User::findOrFail($request->target_id);
             
@@ -157,18 +173,15 @@ class DashboardController extends Controller
             }
         }
 
-        // معالجة الجناح (تثبيت الحجز الفعلي لدار النشر أو تفريغه)
         if ($request->target_type === 'booth') {
             $booth = Booth::findOrFail($request->target_id);
 
             if ($request->action === 'approve') {
-                // التعديل: ربط وتثبيت المعرف الخاص بالناشر (دار النشر) بالجناح مباشرة في قاعدة البيانات
                 $booth->update([
                     'publisher_id' => $request->publisher_id
                 ]);
-                $message = "تم تأكيد وتثبيت تخصيص الجناح رقم {$booth->id} لدار النشر بنجاح.";
+                $message = "تم تأكيد وتثبيت تخصيص الجناح رقم {$booth->booth_number} لدار النشر بنجاح.";
             } else {
-                // في حال الرفض يتم تصفير الحقل ليعود الجناح متاحاً
                 $booth->update([
                     'publisher_id' => null
                 ]);
@@ -179,6 +192,6 @@ class DashboardController extends Controller
         return response()->json([
             'status'  => true,
             'message' => $message
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 }

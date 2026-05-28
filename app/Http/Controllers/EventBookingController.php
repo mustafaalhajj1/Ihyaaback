@@ -8,40 +8,39 @@ use App\Http\Requests\StoreEventBookingRequest;
 use App\Http\Resources\EventBookingResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class EventBookingController extends Controller
 {
     /*
-     * عرض الحجوزات: 
+     * عرض الحجوزات (Index):
      * - الأدمن يرى كل حجوزات المعرض مع إمكانية البحث والفلترة.
-     * - المستخدم العادي يرى حجوزاته الشخصية فقط (بدون فلاتر بحث).
+     * - المستخدم/الزائر الذي يملك Token يرى حجوزاته الشخصية فقط.
      */
     public function index(Request $request)
     {
-        // 1. جلب المستخدم الحالي مع علاقة الدور لضمان الأنواع
-        $user = auth()->user()->load('role');
+        // جلب المستخدم الحالي المصادق عليه عبر الـ Token
+        $user = auth()->user();
+
+        // حماية إضافية إذا لم يكن الـ Middleware مفعلاً على المسار
+        if (!$user) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'عذراً، ليس لديك صلاحية للوصول، يرجى تسجيل الدخول أولاً.'
+            ], 401, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $user = $user->load('role');
         $userRoleName = strtolower(trim($user->role->role_name ?? ''));
 
-        // 2. التحقق مما إذا كان المستخدم أدمن
+        // 1. التحقق مما إذا كان المستخدم أدمن
         if ($userRoleName === 'admin') {
             
-            // بناء استعلام البحث للأدمن مع تحميل العلاقات مسبقاً (Eager Loading)
             $query = EventBooking::with(['user', 'event']);
 
             // أ) البحث باسم المستخدم الذكي (يتجاهل الهمزات وأشكال الألف)
             $query->when($request->user_name, function ($q, $userName) {
-                
-                // دالة تسوية النص: تحويل الاسم الممرر إلى صيغة تعبر عن كل أشكال الألف
-                // سنقوم باستبدال أي شكل من أشكال الألف بـ علامة % كجوكر للبحث أو استخدام نظام الاستبدال بـ SQL
                 $q->whereHas('user', function ($inner) use ($userName) {
-                    
-                    // نقوم بتهيئة الكلمة برمجياً لاستبدال الحروف المتشابهة
-                    $cleanedName = $userName;
-                    
-                    // استبدال كل أشكال الألف في الكلمة المدخلة بعلامة (_) لتشمل أي حرف مكانها، أو تعويضها بـ REGEXP
-                    // الطريقة الأقوى والأسهل في MySQL لضمان جلب (أ ا إ آ) هي استخدام REGEXP (التعابير النمطية)
-                    $regexPattern = preg_replace('/[أاإآ]/u', '[أاإآ]', $cleanedName);
+                    $regexPattern = preg_replace('/[أاإآ]/u', '[أاإآ]', $userName);
                     $regexPattern = preg_replace('/[ةه]/u', '[ةه]', $regexPattern);
                     $regexPattern = preg_replace('/[ىي]/u', '[ىي]', $regexPattern);
 
@@ -59,51 +58,87 @@ class EventBookingController extends Controller
                 $q->whereDate('booking_date', $bookingDate);
             });
 
-            // الترتيب والترقيم (Pagination) لسرعة لوحة التحكم والأداء
+            // الترتيب والترقيم (Pagination)
             $bookings = $query->orderBy('id', 'desc')->paginate(15);
 
-            // إرجاع البيانات للأدمن مع بيانات الـ Pagination كاملة
-            return EventBookingResource::collection($bookings)->response()->getData(true);
+            return response()->json(
+                EventBookingResource::collection($bookings)->response()->getData(true),
+                200,
+                [],
+                JSON_UNESCAPED_UNICODE
+            );
             
         } else {
             
-            // إذا كان مستخدم عادي أو ناشر: يُمنع من استخدام فلاتر البحث ويرى حجوزاته الشخصية فقط
+            // 2. الزائر أو المستخدم العادي صاحب الـ Token يرى حجوزاته الشخصية فقط
             $bookings = EventBooking::where('user_id', $user->id)
                                     ->with(['user', 'event'])
                                     ->orderBy('id', 'desc')
                                     ->get();
 
-            return EventBookingResource::collection($bookings);
+            return EventBookingResource::collection($bookings)
+                                        ->additional(['status' => true])
+                                        ->response()
+                                        ->setStatusCode(200)
+                                        ->withHeaders(['Content-Type' => 'application/json; charset=utf-8'])
+                                        ->setEncodingOptions(JSON_UNESCAPED_UNICODE);
         }
     }
 
     /*
-     * إنشاء حجز جديد مع التحقق من السعة والمصداقية.
+     * إنشاء حجز جديد مع التحقق من السعة ومنع تعارض المواعيد الزمنية.
      */
     public function store(StoreEventBookingRequest $request): JsonResponse
     {
+        $user = auth()->user();
+
+        // 1. حظر المستخدم إذا لم يكن لديه Token صالح
+        if (!$user) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'عذراً، ليس لديك صلاحية لإتمام الحجز، يجب تسجيل الدخول أولاً.'
+            ], 401, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $userId = $user->id;
         $event = Event::findOrFail($request->event_id);
 
-        $alreadyBooked = EventBooking::where('user_id', auth()->id())
+        // 2. التحقق من عدم تكرار حجز نفس الفعالية لنفس المستخدم
+        $alreadyBooked = EventBooking::where('user_id', $userId)
                                     ->where('event_id', $request->event_id)
                                     ->exists();
 
         if ($alreadyBooked) {
             return response()->json([
                 'message' => 'لقد قمت بحجز مقعد في هذه الفعالية مسبقاً.'
-            ], 400);
+            ], 400, [], JSON_UNESCAPED_UNICODE);
         }
 
+        // 3. فحص التداخل الزمني المعدل والمطابق لحقول الموديل (date و time) لمنع خطأ الـ 500
+        $isOverlapping = EventBooking::where('user_id', $userId)
+            ->whereHas('event', function ($query) use ($event) {
+                $query->where('date', $event->date)
+                      ->where('time', $event->time);
+            })->exists();
+
+        if ($isOverlapping) {
+            return response()->json([
+                'message' => 'لديك فعالية محجوزة بنفس الوقت والتاريخ.'
+            ], 422, [], JSON_UNESCAPED_UNICODE); 
+        }
+
+        // 4. التحقق من الطاقة الاستيعابية وسعة المقاعد في القاعة
         $currentBookingsCount = EventBooking::where('event_id', $request->event_id)->count();
 
         if ($currentBookingsCount >= $event->num_of_seats) {
             return response()->json([
                 'message' => 'عذراً، الفعالية مكتملة العدد بالكامل، لا توجد مقاعد شاغرة حالياً.'
-            ], 400);
+            ], 400, [], JSON_UNESCAPED_UNICODE);
         }
 
+        // 5. إنشاء الحجز وتثبيته في قاعدة البيانات
         $booking = EventBooking::create([
-            'user_id'      => auth()->id(),
+            'user_id'      => $userId,
             'event_id'     => $request->event_id,
             'booking_date' => now(),
         ]);
@@ -111,39 +146,68 @@ class EventBookingController extends Controller
         return response()->json([
             'message' => 'تم تأكيد حجزك بنجاح، ننتظرك في الفعالية!',
             'data'    => new EventBookingResource($booking)
-        ], 201);
+        ], 201, [], JSON_UNESCAPED_UNICODE);
     }
 
     /*
-     * عرض تفاصيل حجز محدد.
+     * عرض تفاصيل حجز محدد (Show).
      */
     public function show(EventBooking $eventBooking)
     {
-        $user = auth()->user()->load('role');
-        $userRoleName = strtolower(trim($user->role->role_name ?? ''));
+        $user = auth()->user();
 
-        if ($userRoleName !== 'admin' && $eventBooking->user_id !== auth()->id()) {
-            return response()->json(['message' => 'غير مصرح لك برؤية هذا الحجز.'], 403);
+        if (!$user) {
+            return response()->json([
+                'message' => 'عذراً، يجب تسجيل الدخول أولاً.'
+            ], 401, [], JSON_UNESCAPED_UNICODE);
         }
 
-        return new EventBookingResource($eventBooking->load(['user', 'event']));
+        $user = $user->load('role');
+        $userRoleName = strtolower(trim($user->role->role_name ?? ''));
+
+        // الأدمن يرى أي حجز، أما الزائر فيرى حجزه الشخصي فقط
+        if ($userRoleName !== 'admin' && $eventBooking->user_id !== $user->id) {
+            return response()->json([
+                'message' => 'غير مصرح لك برؤية هذا الحجز.'
+            ], 403, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        return (new EventBookingResource($eventBooking->load(['user', 'event'])))
+                ->response()
+                ->setEncodingOptions(JSON_UNESCAPED_UNICODE);
     }
 
-    /*
-     * إلغاء الحجز: متاح لصاحب الحجز فقط.
+  /*
+     * إلغاء الحجز (Destroy): متاح لصاحب الحجز وللأدمن أيضاً.
      */
     public function destroy(EventBooking $eventBooking): JsonResponse
     {
-        if ($eventBooking->user_id !== auth()->id()) {
+        $user = auth()->user();
+
+        // 1. التحقق من تسجيل الدخول
+        if (!$user) {
             return response()->json([
-                'message' => 'عذراً، لا يمكنك إلغاء حجز لا يخصك.'
-            ], 403);
+                'message' => 'عذراً، يجب تسجيل الدخول أولاً.'
+            ], 401, [], JSON_UNESCAPED_UNICODE);
         }
 
+        // جلب دور المستخدم الحالي
+        $user = $user->load('role');
+        $userRoleName = strtolower(trim($user->role->role_name ?? ''));
+
+        // 2. السماح بالحذف إذا كان المستخدم هو صاحب الحجز أو إذا كان أدمن (Admin)
+        // إذا لم يكن كلاهما، يتم حظره
+        if ($userRoleName !== 'admin' && $eventBooking->user_id !== $user->id) {
+            return response()->json([
+                'message' => 'عذراً، لا يمكنك إلغاء حجز لا يخصك.'
+            ], 403, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        // 3. تنفيذ الحذف
         $eventBooking->delete();
 
         return response()->json([
-            'message' => 'تم إلغاء حجزك بنجاح.'
-        ]);
+            'message' => 'تم إلغاء الحجز بنجاح وعاد المقعد شاغراً.'
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 }

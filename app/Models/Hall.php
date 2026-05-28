@@ -4,9 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
 
 use App\Models\Event;
 use App\Models\Booth;
+
+
 class Hall extends Model
 {
     use HasFactory;
@@ -20,14 +24,20 @@ class Hall extends Model
         'Location_description'
     ];
 
-    // ================== العلاقات ==================
+    // ================== العلاقات الاحترافية ==================
 
-    public function events()
+    /**
+     * القاعة الواحدة تحتوي على العديد من الفعاليات
+     */
+    public function events(): HasMany
     {
         return $this->hasMany(Event::class, 'hall_id');
     }
 
-    public function booths()
+    /**
+     * القاعة الواحدة تحتوي على العديد من الأجنحة (مهم جداً لعرض الخريطة التفاعلية)
+     */
+    public function booths(): HasMany
     {
         return $this->hasMany(Booth::class, 'hall_id');
     }

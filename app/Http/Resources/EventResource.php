@@ -3,25 +3,43 @@
 namespace App\Http\Resources;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Carbon\Carbon;
 
 class EventResource extends JsonResource
 {
     public function toArray($request)
     {
+        // 🔥 حسابات تقرير المقاعد بناءً على حقول الموديل الخاصة بك
+        $totalSeats = $this->num_of_seats ?? 100; // السعة الإجمالية من قاعدة البيانات
+        $reservedSeats = $this->bookings_count ?? ($this->bookings ? $this->bookings->count() : 0);
+        $remainingSeats = max(0, $totalSeats - $reservedSeats);
+
         return [
             'id'             => $this->id,
             'title'          => $this->title,
             'description'    => $this->description,
-            'event_date'     => $this->date,
-            'event_time'     => $this->time,
+            
+            // تنسيق التاريخ والوقت بشكل نظيف ومقروء
+            'event_date'     => $this->date ? Carbon::parse($this->date)->format('Y-m-d') : null,
+            'event_time'     => $this->time ? Carbon::parse($this->time)->format('H:i:s') : null,
+            
             'hall'           => $this->hall_name,
+            
+            // المرفق القديم للمقاعد لضمان عدم كسر أي واجهة قديمة
             'seats'          => [
-                'total'      => $this->num_of_seats,
-                // استخدمنا ?? 0 لتجنب الإيرور إذا كان الحقل غير موجود لحظة الإضافة
-                'available'  => $this->num_of_seats - ($this->bookings_count ?? 0),
+                'total'      => $totalSeats,
+                'available'  => $remainingSeats,
             ],
             
-            // تحميل العلاقات بشكل آمن (فقط إذا تم استدعاؤها)
+            // 🔥 التعديل المتقدم الجديد: تقرير المقاعد الشامل المتوافق مع الداش بورد والبوستمان
+            'seats_report'   => [
+                'total_seats'     => $totalSeats,
+                'reserved_seats'  => $reservedSeats,
+                'remaining_seats' => $remainingSeats,
+                'is_full'         => $remainingSeats === 0 // يعيد true إذا امتلأت القاعة بالكامل
+            ],
+            
+            // تحميل العلاقات بشكل آمن (فقط إذا تم استدعاؤها بالـ Controller)
             'organizer'      => new UserResource($this->whenLoaded('organizer')), 
             'authors'        => AuthorResource::collection($this->whenLoaded('authors')),
             'edition'        => new FairEditionResource($this->whenLoaded('fairEdition')),

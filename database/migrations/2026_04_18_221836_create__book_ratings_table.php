@@ -6,23 +6,20 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('book_ratings', function (Blueprint $table) {
-    $table->id();
-    $table->integer('rating_value');
-    $table->timestamp('created_at');
-    $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-    $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
-});
+            $table->id();
+            $table->integer('rating_value'); // اسم الحقل الخاص بك
+            $table->timestamp('created_at')->useCurrent(); // يملأ الوقت الحالي تلقائياً
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
+
+            // ⚠️ الإضافة الحرجية هنا: منع تكرار تقييم المستخدم لنفس الكتاب
+            $table->unique(['user_id', 'book_id']);
+        });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('book_ratings');
