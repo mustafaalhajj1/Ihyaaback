@@ -13,8 +13,8 @@ use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
-    /*
-     * 1. جلب الإحصائيات العامة والتقارير الذكية المتقدمة للوحة التحكم (الرئيسية)
+    /* 
+    1. جلب الإحصائيات العامة والتقارير الذكية المتقدمة للوحة التحكم (الرئيسية)
      */
     public function index(): JsonResponse
     {
@@ -39,11 +39,12 @@ class DashboardController extends Controller
 
         // --- ثانياً: التقارير الذكية المتقدمة عبر الـ Collections ---
 
-        // 1. تقرير الكتب الأعلى تقييماً (🔥 تم التعديل هنا ليتوافق مع علاقة الـ publishers المتعددة عندك)
+        // 1. تقرير الكتب الأعلى تقييماً (🔥 تم التعديل ليتطابق مع حقل rating_value الجديد)
         $topRatedBooks = Book::with(['publishers', 'bookRatings']) 
             ->get()
             ->map(function ($book) {
-                $avgRating = $book->bookRatings->avg('rating') ?? $book->bookRatings->avg('rate') ?? 0;
+                // حساب المتوسط بناءً على حقل rating_value المعتمد في المايغريشن والموديل
+                $avgRating = $book->bookRatings->avg('rating_value') ?? 0;
                 
                 // جلب اسم أول دار نشر مرتبطة بالكتاب من علاقة الـ belongsToMany عندك
                 $firstPublisher = $book->publishers->first();
@@ -68,17 +69,18 @@ class DashboardController extends Controller
             ->map(function ($publisher) {
                 return [
                     'id'             => $publisher->id,
-                    'publisher_name' => $publisher->arabic_name, 
+                    'publisher_name' => $publisher->arabic_name ?? $publisher->name, 
                     'email'          => $publisher->email,
                     'total_books'    => $publisher->books_count
                 ];
             });
 
-        // 3. الفعاليات الأعلى تقييماً مع تقرير المقاعد المحجوزة والمتبقية (متوافق 100% مع موديل الـ Event الخاص بك)
+        // 3. الفعاليات الأعلى تقييماً مع تقرير المقاعد المحجوزة والمتبقية
         $topRatedEvents = Event::with(['ratings', 'bookings']) 
             ->get()
             ->map(function ($event) {
-                $avgRating = $event->ratings->avg('rating') ?? $event->ratings->avg('rate') ?? 0;
+                // تعديل حقل التقييم هنا أيضاً ليكون rating_value في حال توحيد الجداول
+                $avgRating = $event->ratings->avg('rating_value') ?? $event->ratings->avg('rating') ?? 0;
                 
                 // حسابات المقاعد ديناميكياً بناءً على حقل num_of_seats الموجود بجدولك
                 $totalSeats = $event->num_of_seats ?? 100; 
@@ -92,10 +94,10 @@ class DashboardController extends Controller
                     'average_rating'  => round($avgRating, 1),
                     'seats_report'    => [ 
                         'total_seats'     => $totalSeats,      
-                        'reserved_seats'  => $reservedSeats,   
+                        'reserved_seats'  => $reservedSeats,
                         'remaining_seats' => $remainingSeats,  
                         'is_full'         => $remainingSeats === 0
-                        ]
+                    ]
                 ];
             })
             ->sortByDesc('average_rating')
@@ -131,7 +133,7 @@ class DashboardController extends Controller
     }
 
     /*
-     * 2. عرض طلبات الأجنحة المحجوزة في المعرض بانتظار المراجعة
+    2. عرض طلبات الأجنحة المحجوزة في المعرض بانتظار المراجعة
      */
     public function pendingRequests(): JsonResponse
     {

@@ -63,17 +63,47 @@ class EventController extends Controller
     /*
      * جدولة فعالية جديدة
      */
+   /*
+     * جدولة فعالية جديدة وإرسال إشعار فوري لجميع المستخدمين العاديين
+     */
     public function store(StoreEventRequest $request)
     {
+        // 1. إنشاء الفعالية الجديدة في قاعدة البيانات
         $event = Event::create($request->validated());
         
+        // 2. جلب جميع معرفات المستخدمين (باستثناء الأدمن منشئ الفعالية)
+        // افترضنا هنا برمجياً أن منشئ الفعالية هو المستخدم الحالي Auth::id() أو يمكنك جلب كل المستخدمين الذين ليس لديهم دور أدمن
+        $userIds = \Illuminate\Support\Facades\DB::table('users')
+            ->where('id', '!=', auth()->id()) // استثناء الأدمن الذي قام بإضافة الفعالية حالياً
+            ->pluck('id');
+
+        $notificationsData = [];
+        $currentTime = \Carbon\Carbon::now();
+
+        // 3. بناء مصفوفة الإشعارات الجماعية لجميع المستخدمين
+        foreach ($userIds as $userId) {
+            $notificationsData[] = [
+                'user_id'    => $userId,
+                'message'    => "تم إضافة فعالية جديدة في المعرض بعنوان ({$event->title})، ستُقام بتاريخ {$event->date}. سارع بحجز مقعدك الآن!",
+                'date'       => $currentTime,
+                'status'     => 'unread',
+                'created_at' => $currentTime,
+                'updated_at' => $currentTime,
+            ];
+        }
+
+        // 4. إدخال الإشعارات دفعة واحدة في قاعدة البيانات (Bulk Insert) لتجنب بطء السيرفر
+        if (count($notificationsData) > 0) {
+            \App\Models\Notification::insert($notificationsData);
+        }
+        
+        // 5. إرجاع الرد الناجح لـ Postman
         return response()->json([
             'status' => true,
-            'message' => 'تم جدولة الفعالية بنجاح.',
+            'message' => 'تم جدولة الفعالية بنجاح وإرسال الإشعارات للمستخدمين.',
             'data' => new EventResource($event)
         ], 201, [], JSON_UNESCAPED_UNICODE);
     }
-
     /*
      * عرض تفاصيل فعالية واحدة
      */

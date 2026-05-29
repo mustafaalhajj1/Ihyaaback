@@ -8,7 +8,10 @@ use App\Http\Requests\StoreBookRequest;
 use App\Http\Requests\UpdateBookRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
-
+use App\Models\BookRating;  
+use App\Models\Notification;
+use Carbon\Carbon;           // استدعاء كلاس الوقت كربون
+use Illuminate\Support\Facades\DB;
 class BookController extends Controller
 {
     // عرض جميع الكتب وإتاحة البحث والفلترة للجميع (مسجلين وزوار)
@@ -66,22 +69,79 @@ class BookController extends Controller
         ], 200);
     }
 
-    // إضافة كتاب جديد
-    public function store(StoreBookRequest $request)
-    {
-        $book = Book::create($request->validated());
+   // إضافة كتاب جديد وإشعار المهتمين تلقائياً (بناءً على التقييمات والمفضلة)
+public function store(StoreBookRequest $request)
+{
+    // 1. إنشاء الكتاب وحفظه
+    $book = Book::create($request->validated());
 
-        $book->authors()->attach($request->authors);
-        $book->categories()->attach($request->categories);
-        $book->publishers()->attach($request->publishers);
+    // 2. ربط العلاقات بالجداول الوسيطة كما هي عندك
+    $book->authors()->attach($request->authors);
+    $book->categories()->attach($request->categories);
+    $book->publishers()->attach($request->publishers);
 
-        return response()->json([
-            'status'  => true,
-            "message" => "Book created successfully",
-            'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
-        ], 201);
+    // ================= [ نظام الإشعارات والتوصية الفورية المطور ] =================
+    
+    $categoryIds = $request->categories ?? [];
+    $authorIds = $request->authors ?? [];
+
+    if (!empty($categoryIds) || !empty($authorIds)) {
+        
+        // أ) جلب المستخدمين المهتمين بناءً على تقييماتهم السابقة العالية (>= 4)
+        $usersFromRatings = BookRating::where('rating_value', '>=', 4)
+            ->where(function ($query) use ($categoryIds, $authorIds) {
+                $query->whereIn('book_id', function ($q) use ($categoryIds) {
+                    $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
+                })
+                ->orWhereIn('book_id', function ($q) use ($authorIds) {
+                    $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
+                });
+            })
+            ->pluck('user_id');
+
+        // ب) [جديد] جلب المستخدمين المهتمين لأنهم أضافوا كتباً مشابهة إلى مفضلتهم سابقاً
+        $usersFromFavorites = DB::table('favorites')
+            ->where(function ($query) use ($categoryIds, $authorIds) {
+                $query->whereIn('book_id', function ($q) use ($categoryIds) {
+                    $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
+                })
+                ->orWhereIn('book_id', function ($q) use ($authorIds) {
+                    $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
+                });
+            })
+            ->pluck('user_id');
+
+        // جـ) دمج القائمتين معاً وحذف التكرار لضمان إرسال إشعار واحد فقط لكل مستخدم
+        $allInterestedUserIds = $usersFromRatings->merge($usersFromFavorites)->unique();
+
+        // د) تجهيز مصفوفة الإشعارات للإدخال الجماعي
+        $notificationsData = [];
+        $currentTime = Carbon::now();
+
+        foreach ($allInterestedUserIds as $userId) {
+            $notificationsData[] = [
+                'user_id'    => $userId,
+                'message'    => 'بناءً على اهتماماتك ومفضلتك، تم إضافة كتاب جديد في المعرض قد يعجبك بعنوان: ' . $book->title,
+                'date'       => $currentTime,
+                'status'     => 'unread',
+                'created_at' => $currentTime,
+                'updated_at' => $currentTime,
+            ];
+        }
+
+        // هـ) الإدخال في قاعدة البيانات إذا كانت القائمة تحتوي على مستخدمين
+        if (count($notificationsData) > 0) {
+            Notification::insert($notificationsData);
+        }
     }
+    // =========================================================================
 
+    return response()->json([
+        'status'  => true,
+        'message' => 'Book created successfully',
+        'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
+    ], 201);
+}
     // عرض كتاب واحد
     public function show($id)
     {
