@@ -12,24 +12,24 @@ use App\Models\BookRating;
 use App\Models\Notification;
 use Carbon\Carbon;           // استدعاء كلاس الوقت كربون
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage; // استدعاء كلاس حزم التخزين لحذف الصور القديمة
+
 class BookController extends Controller
 {
-    // عرض جميع الكتب وإتاحة البحث والفلترة للجميع (مسجلين وزوار)
+    // عرض جميع الكتب وإتاحة البحث والفلترة والترتيب التفاعلي للجميع (مسجلين وزوار)
     public function index(Request $request)
     {
         // 1. بناء الاستعلام الأساسي مع تحميل العلاقات مسبقاً (Eager Loading) وتحسين الأداء
         $query = Book::with(['authors', 'categories', 'publishers'])
-                     ->withCount('bookRatings');
+                     ->withCount(['bookRatings', 'favorite'])
+                     ->withAvg('bookRatings', 'rating_value');
 
-        // 2. [تعديل] البحث النصي بالعنوان مع ميزة تسوية الحروف العربية
+        // 2. البحث النصي بالعنوان مع ميزة تسوية الحروف العربية
         $query->when($request->search, function ($q, $search) {
-            
-            // تهيئة النص المستلم واستبدال الحروف المتشابهة بنمط مرن يفهمه الـ SQL
             $regexPattern = preg_replace('/[أاإآ]/u', '[أاإآ]', $search);
             $regexPattern = preg_replace('/[ةه]/u', '[ةه]', $regexPattern);
             $regexPattern = preg_replace('/[ىي]/u', '[ىي]', $regexPattern);
 
-            // استخدام REGEXP بدلاً من Like التقليدية لتطبيق الفلترة الذكية
             $q->where('title', 'REGEXP', $regexPattern);
         });
 
@@ -59,89 +59,101 @@ class BookController extends Controller
             $q->where('language', $language);
         });
 
-        // 7. الترتيب والترقيم بناءً على الـ Primary Key (id) تنازلياً
-        $books = $query->orderBy('id', 'desc')->paginate(15);
+        // ======= [ نظام التصنيف والترتيب التفاعلي للكتب ] =======
+        if ($request->sort_by === 'top_rated') {
+            $query->orderByDesc('book_ratings_avg_rating_value');
+        } elseif ($request->sort_by === 'most_favorited') {
+            $query->orderByDesc('favorite_count');
+        } else {
+            $query->orderBy('id', 'desc');
+        }
 
-        // 8. إرجاع النتائج عبر الـ Resource بتنسيق JSON الموحد
+        // 8. تطبيق الترقيم (Pagination) لـ 15 كتاب في الصفحة
+        $books = $query->paginate(15);
+
+        // 9. إرجاع النتائج عبر الـ Resource بتنسيق JSON الموحد مع منع تشفير الكلمات العربية
         return response()->json([
             'status' => true,
             'data'   => BookResource::collection($books)->response()->getData(true)
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
-   // إضافة كتاب جديد وإشعار المهتمين تلقائياً (بناءً على التقييمات والمفضلة)
-public function store(StoreBookRequest $request)
-{
-    // 1. إنشاء الكتاب وحفظه
-    $book = Book::create($request->validated());
+    // إضافة كتاب جديد وإشعار المهتمين تلقائياً (بناءً على التقييمات والمفضلة)
+    public function store(StoreBookRequest $request)
+    {
+        // أخذ البيانات التي تم التحقق من صحتها في الـ Request
+        $validatedData = $request->validated();
 
-    // 2. ربط العلاقات بالجداول الوسيطة كما هي عندك
-    $book->authors()->attach($request->authors);
-    $book->categories()->attach($request->categories);
-    $book->publishers()->attach($request->publishers);
-
-    // ================= [ نظام الإشعارات والتوصية الفورية المطور ] =================
-    
-    $categoryIds = $request->categories ?? [];
-    $authorIds = $request->authors ?? [];
-
-    if (!empty($categoryIds) || !empty($authorIds)) {
-        
-        // أ) جلب المستخدمين المهتمين بناءً على تقييماتهم السابقة العالية (>= 4)
-        $usersFromRatings = BookRating::where('rating_value', '>=', 4)
-            ->where(function ($query) use ($categoryIds, $authorIds) {
-                $query->whereIn('book_id', function ($q) use ($categoryIds) {
-                    $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
-                })
-                ->orWhereIn('book_id', function ($q) use ($authorIds) {
-                    $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
-                });
-            })
-            ->pluck('user_id');
-
-        // ب) [جديد] جلب المستخدمين المهتمين لأنهم أضافوا كتباً مشابهة إلى مفضلتهم سابقاً
-        $usersFromFavorites = DB::table('favorites')
-            ->where(function ($query) use ($categoryIds, $authorIds) {
-                $query->whereIn('book_id', function ($q) use ($categoryIds) {
-                    $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
-                })
-                ->orWhereIn('book_id', function ($q) use ($authorIds) {
-                    $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
-                });
-            })
-            ->pluck('user_id');
-
-        // جـ) دمج القائمتين معاً وحذف التكرار لضمان إرسال إشعار واحد فقط لكل مستخدم
-        $allInterestedUserIds = $usersFromRatings->merge($usersFromFavorites)->unique();
-
-        // د) تجهيز مصفوفة الإشعارات للإدخال الجماعي
-        $notificationsData = [];
-        $currentTime = Carbon::now();
-
-        foreach ($allInterestedUserIds as $userId) {
-            $notificationsData[] = [
-                'user_id'    => $userId,
-                'message'    => 'بناءً على اهتماماتك ومفضلتك، تم إضافة كتاب جديد في المعرض قد يعجبك بعنوان: ' . $book->title,
-                'date'       => $currentTime,
-                'status'     => 'unread',
-                'created_at' => $currentTime,
-                'updated_at' => $currentTime,
-            ];
+        // 🔥 [التعديل المنتظر]: استقبال ملف صورة الغلاف ورفعه وتخزينه في مجلد public/books_covers
+        if ($request->hasFile('cover_image')) {
+            $validatedData['cover_image'] = $request->file('cover_image')->store('books_covers', 'public');
         }
 
-        // هـ) الإدخال في قاعدة البيانات إذا كانت القائمة تحتوي على مستخدمين
-        if (count($notificationsData) > 0) {
-            Notification::insert($notificationsData);
+        // 1. إنشاء الكتاب وحفظه بالبيانات شاملة مسار الصورة الجديد
+        $book = Book::create($validatedData);
+
+        // 2. ربط العلاقات بالجداول الوسيطة كما هي عندك
+        $book->authors()->attach($request->authors);
+        $book->categories()->attach($request->categories);
+        $book->publishers()->attach($request->publishers);
+
+        // ================= [ نظام الإشعارات والتوصية الفورية المطور ] =================
+        $categoryIds = $request->categories ?? [];
+        $authorIds = $request->authors ?? [];
+
+        if (!empty($categoryIds) || !empty($authorIds)) {
+            
+            $usersFromRatings = BookRating::where('rating_value', '>=', 4)
+                ->where(function ($query) use ($categoryIds, $authorIds) {
+                    $query->whereIn('book_id', function ($q) use ($categoryIds) {
+                        $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
+                    })
+                    ->orWhereIn('book_id', function ($q) use ($authorIds) {
+                        $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
+                    });
+                })
+                ->pluck('user_id');
+
+            $usersFromFavorites = DB::table('favorites')
+                ->where(function ($query) use ($categoryIds, $authorIds) {
+                    $query->whereIn('book_id', function ($q) use ($categoryIds) {
+                        $q->select('book_id')->from('book_category')->whereIn('category_id', $categoryIds);
+                    })
+                    ->orWhereIn('book_id', function ($q) use ($authorIds) {
+                        $q->select('book_id')->from('book_author')->whereIn('author_id', $authorIds);
+                    });
+                })
+                ->pluck('user_id');
+
+            $allInterestedUserIds = $usersFromRatings->merge($usersFromFavorites)->unique();
+
+            $notificationsData = [];
+            $currentTime = Carbon::now();
+
+            foreach ($allInterestedUserIds as $userId) {
+                $notificationsData[] = [
+                    'user_id'    => $userId,
+                    'message'    => 'بناءً على اهتماماتك ومفضلتك، تم إضافة كتاب جديد في المعرض قد يعجبك بعنوان: ' . $book->title,
+                    'date'       => $currentTime,
+                    'status'     => 'unread',
+                    'created_at' => $currentTime,
+                    'updated_at' => $currentTime,
+                ];
+            }
+
+            if (count($notificationsData) > 0) {
+                Notification::insert($notificationsData);
+            }
         }
+        // =========================================================================
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Book created successfully',
+            'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
+        ], 201, [], JSON_UNESCAPED_UNICODE);
     }
-    // =========================================================================
 
-    return response()->json([
-        'status'  => true,
-        'message' => 'Book created successfully',
-        'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
-    ], 201);
-}
     // عرض كتاب واحد
     public function show($id)
     {
@@ -149,7 +161,7 @@ public function store(StoreBookRequest $request)
         return response()->json([
             'status' => true,
             'data'   => new BookResource($book)
-        ], 200);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     // تحديث بيانات كتاب
@@ -165,7 +177,19 @@ public function store(StoreBookRequest $request)
 
         if ($userRoleName === 'publisher' && in_array($userPublisherId, $ownerIds)) {
             
-            $book->update($request->validated());
+            $validatedData = $request->validated();
+
+            // 🔥 [التعديل المنتظر]: في حال قام المستخدم برفع صورة غلاف جديدة أثناء التعديل
+            if ($request->hasFile('cover_image')) {
+                // حذف الغلاف القديم من السيرفر لتوفير المساحة وعدم تراكم الصور المهملة
+                if ($book->cover_image) {
+                    Storage::disk('public')->delete($book->cover_image);
+                }
+                // تخزين الصورة الجديدة
+                $validatedData['cover_image'] = $request->file('cover_image')->store('books_covers', 'public');
+            }
+
+            $book->update($validatedData);
 
             if ($request->has('authors'))    $book->authors()->sync($request->authors);
             if ($request->has('categories')) $book->categories()->sync($request->categories);
@@ -180,7 +204,7 @@ public function store(StoreBookRequest $request)
                 'status'  => true,
                 'message' => 'Book updated successfully',
                 'data'    => new BookResource($book->load(['authors', 'categories', 'publishers']))
-            ], 200);
+            ], 200, [], JSON_UNESCAPED_UNICODE);
         }
 
         return response()->json([
@@ -205,6 +229,11 @@ public function store(StoreBookRequest $request)
 
         if ($userRoleName === 'publisher' && in_array($userPublisherId, $ownerIds)) {
             
+            // حذف ملف الصورة الفعلي من السيرفر عند حذف الكتاب بشكل نهائي لضمان نظافة السيرفر
+            if ($book->cover_image) {
+                Storage::disk('public')->delete($book->cover_image);
+            }
+
             $book->authors()->detach();
             $book->categories()->detach();
             $book->publishers()->detach();
@@ -214,7 +243,7 @@ public function store(StoreBookRequest $request)
             return response()->json([
                 'status'  => true,
                 'message' => 'Book deleted successfully'
-            ], 200);
+            ], 200, [], JSON_UNESCAPED_UNICODE);
         }
 
         return response()->json([

@@ -108,7 +108,8 @@ class UserController extends Controller
     {
         $request->validate([
             'email' => 'required|email',
-            'password' => 'required'
+            'password' => 'required',
+            'confirmPassword' => 'required|same:password'
         ]);
 
         // جلب المستخدم مع الرتبة فوراً

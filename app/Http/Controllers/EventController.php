@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 class EventController extends Controller
 {
     /*
-     * عرض جميع الفعاليات وإتاحة البحث والفلترة للجميع (زوار ومسجلين)
+     * عرض جميع الفعاليات وإتاحة البحث والفلترة والترتيب التفاعلي للجميع (زوار ومسجلين)
      */
     public function index(Request $request)
     {
@@ -48,12 +48,22 @@ class EventController extends Controller
             $q->where('type', 'REGEXP', $regexPattern);
         });
 
-        // 6. الترتيب من الأقرب للأبعد زمنياً وتطبيق الترقيم (Pagination)
-        $events = $query->orderBy('date', 'asc')
-                        ->orderBy('time', 'asc')
-                        ->paginate(15);
+        // ======= [ 🔥 التعديل الجديد والمطور: نظام التصنيف والترتيب التفاعلي للفعاليات 🔥 ] =======
+        // يلبي متطلبات البند (15 - فقرة 2) من وثيقة التحليل بالملّي بناءً على متغير sort_by
+        if ($request->sort_by === 'most_booked') {
+            // أ. الترتيب حسب الأكثر حجزاً وإقبالاً (يعرض الفعاليات ذات النشاط الأعلى في المعرض أولاً)
+            $query->orderByDesc('bookings_count');
+        } else {
+            // ب. الترتيب الافتراضي: الزمني الطبيعي (من الفعالية الأقرب للموعد إلى الأبعد زمنياً)
+            $query->orderBy('date', 'asc')
+                  ->orderBy('time', 'asc');
+        }
+        // ======================================================================================
 
-        // 7. إرجاع النتائج مع منع تشفير النصوص العربية داخل مصفوفة الـ Pagination والبيانات
+        // 7. تطبيق الترقيم (Pagination) لـ 15 فعالية بالصفحة
+        $events = $query->paginate(15);
+
+        // 8. إرجاع النتائج مع منع تشفير النصوص العربية داخل مصفوفة الـ Pagination والبيانات
         return response()->json([
             'status' => true,
             'data'   => EventResource::collection($events)->response()->getData(true)
@@ -61,9 +71,6 @@ class EventController extends Controller
     }
 
     /*
-     * جدولة فعالية جديدة
-     */
-   /*
      * جدولة فعالية جديدة وإرسال إشعار فوري لجميع المستخدمين العاديين
      */
     public function store(StoreEventRequest $request)
@@ -72,9 +79,8 @@ class EventController extends Controller
         $event = Event::create($request->validated());
         
         // 2. جلب جميع معرفات المستخدمين (باستثناء الأدمن منشئ الفعالية)
-        // افترضنا هنا برمجياً أن منشئ الفعالية هو المستخدم الحالي Auth::id() أو يمكنك جلب كل المستخدمين الذين ليس لديهم دور أدمن
         $userIds = \Illuminate\Support\Facades\DB::table('users')
-            ->where('id', '!=', auth()->id()) // استثناء الأدمن الذي قام بإضافة الفعالية حالياً
+            ->where('id', '!=', auth()->id()) 
             ->pluck('id');
 
         $notificationsData = [];
@@ -90,9 +96,7 @@ class EventController extends Controller
                 'created_at' => $currentTime,
                 'updated_at' => $currentTime,
             ];
-        }
-
-        // 4. إدخال الإشعارات دفعة واحدة في قاعدة البيانات (Bulk Insert) لتجنب بطء السيرفر
+        }// 4. إدخال الإشعارات دفعة واحدة في قاعدة البيانات (Bulk Insert) لتجنب بطء السيرفر
         if (count($notificationsData) > 0) {
             \App\Models\Notification::insert($notificationsData);
         }
@@ -104,6 +108,7 @@ class EventController extends Controller
             'data' => new EventResource($event)
         ], 201, [], JSON_UNESCAPED_UNICODE);
     }
+
     /*
      * عرض تفاصيل فعالية واحدة
      */

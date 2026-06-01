@@ -11,48 +11,67 @@ use Illuminate\Support\Facades\Auth;
 
 class EventCommentController extends Controller
 {
-    // 1. عرض كل تعليقات الفعاليات (متاح للجميع: زوار ومسجلين)
+    /**
+     * 1. عرض كل تعليقات الفعاليات (متاح للجميع: زوار ومسجلين)
+     * جلب التعليقات الرأسية فقط وتحميل ردودها التكرارية مع مستخدميها مسبقاً لمنع طلبات N+1.
+     */
     public function index()
     {
-        $comments = EventComment::with(['user', 'event'])->get();
+        // 🔥 التعديل: تصفية البيانات لجلب التعليقات الأساسية فقط وحشو الردود بداخلها ديناميكياً
+        $comments = EventComment::with(['user', 'event', 'replies.user'])
+            ->whereNull('parent_id')
+            ->orderBy('id', 'desc')
+            ->get();
+
         return EventCommentResource::collection($comments);
     }
 
-    // 2. إضافة تعليق على فعالية (للمسجلين، الناشرين، والأدمن)
+    /**
+     * 2. إضافة تعليق أو "الرد على تعليق فعالية" (للمسجلين، الناشرين، والأدمن)
+     */
     public function store(StoreEventCommentRequest $request): JsonResponse
     {
+        // 🔥 التعديل: التقاط حقل الـ parent_id وحفظه ليرتبط الرد بالتعليق الأب فوراً
         $comment = EventComment::create([
             'user_id'    => auth()->id(), // الربط التلقائي بصاحب التوكن
             'event_id'   => $request->event_id,
             'content'    => $request->input('content'),
+            'parent_id'  => $request->input('parent_id'), // يستقبل المعرف أو null تلقائياً
             'created_at' => now(), // إضافة الوقت يدوياً لأن timestamps معطلة في الموديل
         ]);
 
         return response()->json([
-            'message' => 'Comment added successfully',
-            'data'    => new EventCommentResource($comment)
-        ], 201);
+            'status'  => true,
+            'message' => $request->has('parent_id') ? 'تم إضافة الرد على الفعالية بنجاح.' : 'تم إضافة التعليق على الفعالية بنجاح.',
+            'data'    => new EventCommentResource($comment->load('user'))
+        ], 201, [], JSON_UNESCAPED_UNICODE);
     }
 
-    // 3. تحديث التعليق (صاحب التعليق فقط - حتى الأدمن لا يعدل كلام غيره)
+    /**
+     * 3. تحديث التعليق (صاحب التعليق فقط - حتى الأدمن لا يعدل كلام غيره)
+     */
     public function update(UpdateEventCommentRequest $request, EventComment $eventComment): JsonResponse
     {
         // التحقق من الملكية باستخدام == لتفادي مشاكل نوع البيانات
         if ($eventComment->user_id != auth()->id()) {
             return response()->json([
-                'message' => 'Unauthorized: You can only edit your own comments on events'
-            ], 403);
+                'status'  => false,
+                'message' => 'عذراً، يمكنك تعديل مدخلاتك الشخصية فقط.'
+            ], 403, [], JSON_UNESCAPED_UNICODE);
         }
 
         $eventComment->update($request->validated());
 
         return response()->json([
-            'message' => 'Event comment updated successfully',
+            'status'  => true,
+            'message' => 'تم تحديث التعليق بنجاح.',
             'data'    => new EventCommentResource($eventComment)
-        ]);
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
-    // 4. حذف التعليق (صاحب التعليق "تراجع" أو الأدمن "رقابة محتوى")
+    /**
+     * 4. حذف التعليق (صاحب التعليق "تراجع" أو الأدمن "رقابة محتوى")
+     */
     public function destroy(EventComment $eventComment): JsonResponse
     {
         $user = auth()->user();
@@ -60,12 +79,19 @@ class EventCommentController extends Controller
 
         // الشرط: إذا كنت صاحب التعليق OR كنت أدمن
         if ($eventComment->user_id == $user->id || $userRole === 'admin') {
+            
+            // سيتم حذف التعليق مع كافة الردود المرتبطة به فوراً بفضل الـ Cascade On Delete في قاعدة البيانات
             $eventComment->delete();
-            return response()->json(['message' => 'Event comment deleted successfully']);
+            
+            return response()->json([
+                'status'  => true,
+                'message' => 'تم حذف التعليق بنجاح.'
+            ], 200, [], JSON_UNESCAPED_UNICODE);
         }
 
         return response()->json([
-            'message' => 'Unauthorized: Only the owner or an admin can delete this comment'
-        ], 403);
+            'status'  => false,
+            'message' => 'عذراً، لا تملك الصلاحية الكافية لحذف هذا التعليق.'
+        ], 403, [], JSON_UNESCAPED_UNICODE);
     }
 }

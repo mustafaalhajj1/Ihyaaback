@@ -12,12 +12,20 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('event_comments', function (Blueprint $table) {
-    $table->id();
-    $table->string('content', 255);
-    $table->timestamp('created_at');
-    $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-    $table->foreignId('event_id')->constrained('events')->cascadeOnDelete();
-});
+            $table->id();
+            $table->string('content', 255);
+            
+            // 🔥 التعديل: إضافة حقل معرف التعليق الأب ليكون قابلاً للحفظ كـ null في حال كان تعليقاً أساسياً
+            $table->unsignedBigInteger('parent_id')->nullable();
+            
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('event_id')->constrained('events')->cascadeOnDelete();
+            
+            // 🔥 ربط المفتاح الأجنبي ذاتياً مع نفس الجدول لحماية ترابط البيانات عند الحذف المتتالي
+            $table->foreign('parent_id')->references('id')->on('event_comments')->cascadeOnDelete();
+            
+            $table->timestamp('created_at')->useCurrent(); // تم تحسينها لتعطي الوقت الحالي تلقائياً بقاعدة البيانات
+        });
     }
 
     /**

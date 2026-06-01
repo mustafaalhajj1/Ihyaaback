@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('description', 255);
             $table->integer('publication_year');
             $table->string('language', 255);
+            $table->string('cover_image', 255)->nullable();
         });
     }
 

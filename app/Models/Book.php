@@ -18,14 +18,16 @@ class Book extends Model
 
     protected $table = 'books';
    
-    // إذا كان جدول books يحتوي على حقول created_at و updated_at اجعلها true
+    // ⚠️ [تنبيه هام للمناقشة]: بما أننا لم نضف حقول created_at و updated_at في الميجريشن الأخير، نتركها false
+    // ولكن إذا أضفت سطر $table->timestamps() في الميجريشن، قم بتغيير هذه القيمة إلى true.
     public $timestamps = false; 
 
     protected $fillable = [
         'title',
         'description',
         'publication_year',
-        'language'
+        'language',
+        'cover_image' // 🔥 التعديل الأول: السماح بحفظ مسار صورة غلاف الكتاب في قاعدة البيانات (Mass Assignment)
     ];
 
     /**
@@ -59,7 +61,6 @@ class Book extends Model
     public function bookRatings()
     {
         return $this->hasMany(BookRating::class, 'book_id'); 
-        // ملاحظة: إذا كان اسم حقل الـ Foreign Key في جدول التقييمات هو book_id استبدل 'BookBook_id' بـ 'book_id'
     }
 
     /**
@@ -69,12 +70,14 @@ class Book extends Model
     public function bookComments()
     {
         return $this->hasMany(BookComment::class, 'book_id');
-
     }
 
-
+    /**
+     * علاقة المفضلة (متعدد إلى متعدد)
+     */
     public function favorite()
     {
-        return $this->belongsToMany(User::class, 'favorite', 'BookBook_id', 'Useruser_id');
+        // 🔥 التعديل الثاني والذكي: قمنا بتصحيح أسماء الحقول الوسيطة لتطابق جداول الربط لتعمل دالة الـ count() بالملّي
+        return $this->belongsToMany(User::class, 'favorites', 'book_id', 'user_id');
     }
 }

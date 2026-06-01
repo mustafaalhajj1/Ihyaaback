@@ -20,6 +20,7 @@ class EventComment extends Model
         'user_id',
         'event_id',
         'content',
+        'parent_id', // 🔥 التعديل الأول: السماح بحفظ واستقبال معرف التعليق الأب (الرد)
         'created_at'
     ];
 
@@ -33,5 +34,14 @@ class EventComment extends Model
     public function event()
     {
         return $this->belongsTo(Event::class, 'event_id');
+    }
+
+    /**
+     * 🔥 التعديل الثاني: علاقة جلب الردود التابعة لهذا التعليق (Has Many)
+     * تربط التعليق الأب بالردود التابعة له بداخل نفس الجدول
+     */
+    public function replies()
+    {
+        return $this->hasMany(EventComment::class, 'parent_id');
     }
 }

@@ -11,13 +11,23 @@ return new class extends Migration
      */
     public function up(): void
     {
-       Schema::create('book_comments', function (Blueprint $table) {
-    $table->id();
-    $table->string('content', 255);
-    $table->timestamp('created_at');
-    $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-    $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
-});
+        Schema::create('book_comments', function (Blueprint $table) {
+            $table->id();
+            $table->string('content', 255);
+            
+            // 🔥 الحقل الجديد للردود: يشير إلى معرف التعليق الأصلي (الأب)
+            // جعلناه nullable لأن التعليق العادي الأساسي لن يكون له أب
+            $table->unsignedBigInteger('parent_id')->nullable();
+            
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('book_id')->constrained('books')->cascadeOnDelete();
+            
+            // ربط المفتاح الأجنبي للحقل الجديد بنفس جدول التعليقات
+            // في حال حذف التعليق الأساسي، سيتم حذف جميع الردود التابعة له تلقائياً (cascade)
+            $table->foreign('parent_id')->references('id')->on('book_comments')->cascadeOnDelete();
+            
+            $table->timestamp('created_at')->useCurrent(); // تم تعديلها لتأخذ الوقت الحالي تلقائياً عند الإدخال
+        });
     }
 
     /**

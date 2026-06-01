@@ -16,6 +16,9 @@ class PublisherResource extends JsonResource
             'license_number' => $this->license_number,
             'email'          => $this->email,
             
+            // 🔥 الحقل الجديد والمباشر: يحسب ويعود بإجمالي عدد كتب دار النشر بالملّي
+            'total_books_count' => $this->books ? $this->books->count() : 0,
+
             // تحميل الكتب المرتبطة بهذا الناشر إذا طلبت
             'books'          => BookResource::collection($this->whenLoaded('books')),
         ];
