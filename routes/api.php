@@ -8,7 +8,7 @@ use App\Http\Controllers\{
     BookRatingController, EventCommentController, EventRatingController,
     EventBookingController, FavoriteController, NotificationController,
     FairEditionPublisherController, DashboardController, MapController,
-    RecommendationController // 🔥 تم استدعاء متحكم نظام التوصية هنا
+    RecommendationController
 };
 
 Route::prefix('v1')->group(function () {
@@ -45,11 +45,16 @@ Route::prefix('v1')->group(function () {
     Route::get('fair-editions', [FairEditionController::class, 'index']);
     Route::get('fair-editions/{fairEdition}', [FairEditionController::class, 'show']);
 
-    // قراءة التعليقات متاحة للجميع عامةً
+    // قراءة وعرض التعليقات الشجرية للكتب والفعاليات متاحة للجميع عامةً
     Route::get('book-comments', [BookCommentController::class, 'index']);
     Route::get('event-comments', [EventCommentController::class, 'index']);
 
-    // 🎯 إضافة مسار نظام التوصية (متاح عامةً، والـ Controller يتعرف على المستخدم إن وُجد)
+    // عرض التقييمات ومتوسطات التقييم للكتب والفعاليات علناً للجميع (بدون توكن)
+    Route::get('book-ratings', [BookRatingController::class, 'index']);
+    Route::get('event-ratings', [EventRatingController::class, 'index']);
+    Route::get('event-ratings/averages', [EventRatingController::class, 'averageRatings']); // مسار متوسطات الفعاليات الدقيق
+
+    // نظام التوصية الذكي (متاح عامةً، والـ Controller يتعرف على المستخدم إن وُجد لتخصيص النتائج)
     Route::get('recommendations', [RecommendationController::class, 'getRecommendations']);
 
 
@@ -66,17 +71,23 @@ Route::prefix('v1')->group(function () {
             Route::get('/search', [MapController::class, 'searchPublisherLocation']); // البحث الذكي (للمسجلين فقط)
         });
 
-        // التفاعل والتقييمات للمستخدمين المسجلين (التوكين مطلوب)
+        // التفاعل والتقييمات الحصرية للمسجلين فقط (تتطلب توكن للإرسال، التعديل، والحذف)
         $exceptRoutes = ['index', 'show'];
         Route::apiResource('favorites', FavoriteController::class);
+        
+        // مسارات التقييمات والتعليقات المحمية (تم استثناء العرض هنا لأنه نُقل للأعلى بالمسارات العامة)
         Route::apiResource('book-ratings', BookRatingController::class)->except($exceptRoutes);
         Route::apiResource('event-ratings', EventRatingController::class)->except($exceptRoutes);
         Route::apiResource('book-comments', BookCommentController::class)->except($exceptRoutes);
         Route::apiResource('event-comments', EventCommentController::class)->except($exceptRoutes);
         
-        Route::apiResource('notifications', NotificationController::class);
+        // 🔔 مسارات نظام الإشعارات المتكامل والمخصص للمسجلين (قراءة، تحديث، وتعيين الكل كمقروء)
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::get('notifications/{notification}', [NotificationController::class, 'show']);
+        Route::put('notifications/{notification}', [NotificationController::class, 'update']);
+        Route::patch('notifications/mark-all-read', [NotificationController::class, 'markAllAsRead']); 
         
-        // نظام الحجوزات والجدول الشخصي 
+        // نظام الحجوزات والجدول الشخصي للمسجلين
         Route::apiResource('event-bookings', EventBookingController::class);
 
         // إدارة الحساب الشخصي 
