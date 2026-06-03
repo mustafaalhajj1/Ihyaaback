@@ -7,6 +7,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class EventCommentResource extends JsonResource
 {
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
     public function toArray(Request $request): array
     {
         return [
@@ -21,6 +26,11 @@ class EventCommentResource extends JsonResource
                 'id'    => $this->event_id,
                 'title' => $this->event ? $this->event->title : 'Event Deleted',
             ],
+            'parent_id'    => $this->parent_id, // أضفنا هذا الحقل لتتبع الشجرة برمجياً بالفرونت إند
+
+            // 🔥 التعديل السحري: هنا يولد حقل الـ replies تكرارياً لتعليقات الفعاليات
+            // إذا قام الكنترولر بشحن الردود (with('replies.user'))، سيتم عرضها متداخلة هنا فوراً
+            'replies'      => EventCommentResource::collection($this->whenLoaded('replies')),
         ];
     }
 }

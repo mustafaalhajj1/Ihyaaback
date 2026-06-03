@@ -13,7 +13,12 @@ class UserResource extends JsonResource
             'name'         => $this->name,
             'email'        => $this->email,
             'contact_info' => $this->contact_info,
-            'role_info'    => new RoleResource($this->whenLoaded('role')), // تأكد من وجود RoleResource
+            'role_info'    => new RoleResource($this->whenLoaded('role')),
+
+            // ✅ publisher_id — يطلبه الفرونت في AuthContext و BooksContext
+            // يُعيد أول publisher مرتبط بالمستخدم (للناشرين)
+            'publisher_id' => $this->publisher_id ?? $this->publishers()->first()?->id ?? null,
+
             'created_at'   => $this->created_at,
         ];
     }

@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Http\Resources\UserResource;
-use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 
 class UserController extends Controller
 {
@@ -25,10 +25,10 @@ class UserController extends Controller
             return response()->json([
                 'status'  => false,
                 'message' => 'عذراً، لا تمتلك الصلاحيات الكافية للوصول إلى لوحة إدارة المستخدمين.'
-            ], 403); // 403 Forbidden
+            ], 403); 
         }
 
-        // بناء الاستعلام الأساسي وتحميل علاقة الدور مسبقاً (Eager Loading) لمنع مشكلة N+1
+        // بناء الاستعلام الأساسي وتحميل علاقة الدور مسبقاً لمنع مشكلة N+1
         $query = User::with('role');
 
         // البحث النصي المدمج (بالاسم أو الإيميل) مع تسوية الحروف العربية للاسم
@@ -39,7 +39,6 @@ class UserController extends Controller
             $regexPattern = preg_replace('/[ةه]/u', '[ةه]', $regexPattern);
             $regexPattern = preg_replace('/[ىي]/u', '[ىي]', $regexPattern);
 
-            // تجميع الشرطين معاً لحماية بقية فلاتر الاستعلام (Query Grouping)
             $q->where(function ($inner) use ($search, $regexPattern) {
                 $inner->where('name', 'REGEXP', $regexPattern)
                       ->orWhere('email', 'like', "%{$search}%");
@@ -51,10 +50,9 @@ class UserController extends Controller
             $q->where('role_id', $roleId);
         });
 
-        // الترتيب من الحسابات الأحدث للأقدم وتطبيق الترقيم (Pagination)
+        // الترتيب وتطبيق الترقيم (Pagination)
         $users = $query->orderBy('id', 'desc')->paginate(15);
 
-        // إرجاع النتائج عبر الـ Resource بتنسيق JSON الموحد مع بيانات الترقيم
         return response()->json([
             'status' => true,
             'data'   => UserResource::collection($users)->response()->getData(true)
@@ -62,41 +60,76 @@ class UserController extends Controller
     }
 
     /**
-     * 2. تسجيل الناشر (Publisher - role_id = 2)
+     * 2. تسجيل الناشر (Publisher - role_id = 2) - [تم التعديل للعمل بـ Validator مباشر]
      */
-    public function store(StoreUserRequest $request)
+    public function store(Request $request)
     {
-        $data = $request->validated();
-        $data['password'] = Hash::make($data['password']); 
-        $data['role_id'] = 2; // ثابت للناشرين
+        // التحقق المباشر لضمان مرونة استقبال البيانات من الفرونت إند
+        $validator = Validator::make($request->all(), [
+            'name'     => 'required|string|max:255',
+            'email'    => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8|confirmed', // يتطلب وجود password_confirmation في طلب الفرونت إند
+        ]);
 
-        $user = User::create($data);
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        // إنشاء الناشر وتثبيت رتبته (role_id = 2)
+        $user = User::create([
+            'name'     => $request->name,
+            'email'    => $request->email,
+            'password' => Hash::make($request->password),
+            'role_id'  => 2 // ثابت للناشرين في النظام لديك
+        ]);
+
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'status'   => true,
-            'message' => 'تم تسجيل الناشر بنجاح',
+            'status'       => true,
+            'message'      => 'تم تسجيل الناشر بنجاح',
             'access_token' => $token,
-            'data'     => new UserResource($user->load('role')) // تحميل الرتبة في الرد
+            'token_type'   => 'Bearer',
+            'data'         => new UserResource($user->load('role'))
         ], 201);
     }
 
     /**
      * 3. تسجيل الزائر (Visitor - role_id = 3)
      */
-    public function registerVisitor(StoreUserRequest $request)
+    public function registerVisitor(Request $request)
     {
-        $data = $request->validated();
-        $data['password'] = Hash::make($data['password']); 
-        $data['role_id'] = 3; // ثابت للزوار
+        // التحقق المباشر لضمان المرونة والتكامل مع واجهات العرض المختلفة
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8|confirmed', // يتوقع وجود password_confirmation
+        ]);
 
-        $user = User::create($data);
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $user = User::create([
+            'name' => $request->name,
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'role_id' => 3 // ثابت للزوار
+        ]);
+
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
             'status'   => true,
             'message' => 'تم تسجيل الزائر بنجاح',
             'access_token' => $token,
+            'token_type' => 'Bearer',
             'data'     => new UserResource($user->load('role'))
         ], 201);
     }
@@ -106,30 +139,60 @@ class UserController extends Controller
      */
     public function login(Request $request)
     {
-        $request->validate([
+        $validator = Validator::make($request->all(), [
             'email' => 'required|email',
-            'password' => 'required',
-            'confirmPassword' => 'required|same:password'
+            'password' => 'required|string',
         ]);
 
-        // جلب المستخدم مع الرتبة فوراً
-        $user = User::with('role')->where('email', $request->email)->first();
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        // جلب المستخدم مع الرتبة والناشر فوراً
+        $user = User::with(['role', 'publishers'])->where('email', $request->email)->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'بيانات الدخول غير صحيحة'], 401);
+            return response()->json([
+                'status' => false,
+                'message' => 'بيانات الدخول غير صحيحة، يرجى التأكد من البريد الإلكتروني وكلمة المرور.'
+            ], 401);
         }
 
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
             'status' => true,
+            'message' => 'تم تسجيل الدخول بنجاح',
             'access_token' => $token,
+            'token_type' => 'Bearer',
             'data' => new UserResource($user)
-        ]);
+        ], 200);
     }
 
     /**
-     * 5. تحديث البيانات (حماية الملكية)
+     * 5. تسجيل الخروج
+     */
+    public function logout(Request $request)
+    {
+        if (Auth::check()) {
+            $request->user()->currentAccessToken()->delete();
+            return response()->json([
+                'status' => true,
+                'message' => 'تم تسجيل الخروج بنجاح'
+            ], 200);
+        }
+
+        return response()->json([
+            'status' => false,
+            'message' => 'المستخدم غير مسجل دخول بالفعل.'
+        ], 401);
+    }
+
+    /**
+     * 6. تحديث البيانات (حماية الملكية)
      */
     public function update(UpdateUserRequest $request, $id)
     {
@@ -155,7 +218,7 @@ class UserController extends Controller
     }
 
     /**
-     * 6. حذف مستخدم (حماية الملكية)
+     * 7. حذف مستخدم (حماية الملكية)
      */
     public function destroy($id)
     {

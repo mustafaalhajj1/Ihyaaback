@@ -1,27 +1,79 @@
 <?php
 
-namespace App\Http\Resources;
+namespace App\Http\Controllers;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use App\Models\Author;
+use Illuminate\Http\Request;
 
-class AuthorResource extends JsonResource
+class AuthorController extends Controller
 {
-    public function toArray($request)
+    // عرض الكل
+    public function index()
     {
-        return [
-            'id'           => $this->id,
-            'name'         => $this->name,
-            'nationality'  => $this->nationality,
-            'bio'          => $this->bio,
-            'birth_date'   => $this->birth_date,
-            'death_date'   => $this->death_date,
-            'gender'       => $this->gender,
-            'image'        => $this->image_path,
-            
-            // عرض الكتب المرتبطة بالمؤلف عند تحميلها
-            'books'        => BookResource::collection($this->whenLoaded('books')),
-            // عرض الفعاليات المرتبطة بالمؤلف
-            'events'       => $this->whenLoaded('events'), 
-        ];
+        return response()->json(Author::with('books')->get(), 200);
+    }
+
+    // إضافة مؤلف جديد
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'name'        => 'required|string|max:255',
+            'nationality' => 'nullable|string',
+            'bio'         => 'nullable|string',
+            'birth_date'  => 'nullable|date',
+            'death_date'  => 'nullable|date',
+            'gender'      => 'nullable|in:male,female',
+            'image_path'  => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
+        ]);
+
+        if ($request->hasFile('image_path')) {
+            $validated['image_path'] = $request->file('image_path')->store('authors', 'public');
+        }
+
+        // قيم افتراضية للحقول الإجبارية في قاعدة البيانات
+        $validated['gender']      = $validated['gender']      ?? 'male';
+        $validated['nationality'] = $validated['nationality'] ?? '';
+        $validated['bio']         = $validated['bio']         ?? '';
+        $validated['birth_date']  = $validated['birth_date']  ?? '1900-01-01';
+        $validated['death_date']  = $validated['death_date']  ?? null;
+
+        // إذا كان المؤلف موجوداً مسبقاً أرجع بياناته بدل إنشاء مكرر
+        $existing = Author::where('name', $validated['name'])->first();
+        if ($existing) {
+            return response()->json($existing, 200);
+        }
+
+        $author = Author::create($validated);
+        return response()->json($author, 201);
+    }
+
+    // عرض مؤلف واحد
+    public function show(Author $author)
+    {
+        return response()->json($author->load('books', 'events'), 200);
+    }
+
+    // تعديل بيانات مؤلف
+    public function update(Request $request, Author $author)
+    {
+        $validated = $request->validate([
+            'name' => 'string|max:255',
+            'gender' => 'in:male,female',
+            'image_path' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
+        ]);
+
+        if ($request->hasFile('image_path')) {
+            $validated['image_path'] = $request->file('image_path')->store('authors', 'public');
+        }
+
+        $author->update($validated);
+        return response()->json($author, 200);
+    }
+
+    // حذف مؤلف (للأدمن فقط حسب الـ Routes)
+    public function destroy(Author $author)
+    {
+        $author->delete();
+        return response()->json(['message' => 'Author deleted successfully'], 200);
     }
 }

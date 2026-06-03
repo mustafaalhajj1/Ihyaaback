@@ -45,7 +45,7 @@ class EventSeeder extends Seeder
                 'title' => 'ندوة مسرح الطفل التفاعلي',
                 'description' => 'مناقشة أهمية القصص التفاعلية والعروض الحية في تنمية ذكاء الطفل العربي.',
                 'date' => '2026-08-02',
-                'time' => '11:00:00',
+                'time' => '19:00:00',
                 'hall_name' => 'قاعة المؤتمرات B',
                 'num_of_seats' => 150,
                 'user_id' => $adminId,

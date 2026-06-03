@@ -7,25 +7,41 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class RecommendationBookResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @return array<string, mixed>
-     */
     public function toArray(Request $request): array
     {
         return [
-            'title'            => $this->title,            // اسم الكتاب
-            'publication_year' => $this->publication_year, // سنة النشر
-            
-            // جلب اسم أول مؤلف (أو دمج الأسماء إذا كان هناك أكثر من مؤلف)
-            'author'           => $this->authors->first()?->name ?? 'غير محدد',
-            
-            // جلب اسم أول تصنيف ينتمي له الكتاب
-            'category'         => $this->categories->first()?->name ?? 'غير محدد',
-            
-            // جلب اسم دار النشر (تأكدي من اسم العلاقة في الموديل لديكِ، سواء كانت publisher أو publishers)
-            'publisher' => $this->publishers->first()?->arabic_name ?? 'غير محدد',
+            'id'               => $this->id,
+            'title'            => $this->title,
+            'description'      => $this->description,
+            'publication_year' => $this->publication_year,
+            'language'         => $this->language,
+            'cover_image'      => $this->cover_image
+                                    ? '/storage/' . ltrim($this->cover_image, '/')
+                                    : null,
+
+            // التقييم
+            'avg_rating'                    => round($this->book_ratings_avg_rating_value ?? 0, 1),
+            'book_ratings_avg_rating_value' => round($this->book_ratings_avg_rating_value ?? 0, 1),
+            'book_ratings_count'            => $this->book_ratings_count ?? 0,
+
+            // المؤلفون
+            'authors' => $this->authors->map(fn($a) => [
+                'id'   => $a->id,
+                'name' => $a->name,
+            ]),
+
+            // التصنيفات
+            'categories' => $this->categories->map(fn($c) => [
+                'id'   => $c->id,
+                'name' => $c->name,
+            ]),
+
+            // دور النشر
+            'publishers' => $this->publishers->map(fn($p) => [
+                'id'          => $p->id,
+                'arabic_name' => $p->arabic_name,
+                'english_name'=> $p->english_name,
+            ]),
         ];
     }
 }

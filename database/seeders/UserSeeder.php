@@ -15,7 +15,7 @@ class UserSeeder extends Seeder
     {
         // 1. المشرف العام (Admin) - دور رقم 1
         User::updateOrCreate(
-            ['email' => 'admin@ihyaa.com'],
+            ['email' => 'admin@gmail.com'],
             [
                 'name' => 'المشرف العام',
                 'password' => Hash::make('password123'),
@@ -26,9 +26,9 @@ class UserSeeder extends Seeder
 
         // 2. الناشر (Publisher) - دور رقم 2
         User::updateOrCreate(
-            ['email' => 'publisher@ihyaa.com'],
+            ['email' => 'fekr@gmail.com'],
             [
-                'name' => 'دار النشر التجريبية',
+                'name' => 'دار الفكر ',
                 'password' => Hash::make('password123'),
                 'role_id' => 2, 
                 'publisher_id' => 2,
@@ -37,31 +37,9 @@ class UserSeeder extends Seeder
 
         // 3. مستخدم عادي أول (أحمد) - دور رقم 3
         User::updateOrCreate(
-            ['email' => 'user@ihyaa.com'],
+            ['email' => 'mustafa@gmail.com'],
             [
-                'name' => 'أحمد المستخدم',
-                'password' => Hash::make('password123'),
-                'role_id' => 3,
-                'publisher_id' => null,
-            ]
-        );
-
-        // 4. مستخدم عادي ثانٍ (سامي) - دور رقم 3 (إضافة لنظام التوصية)
-        User::updateOrCreate(
-            ['email' => 'sami@ihyaa.com'],
-            [
-                'name' => 'سامي النجار',
-                'password' => Hash::make('password123'),
-                'role_id' => 3,
-                'publisher_id' => null,
-            ]
-        );
-
-        // 5. مستخدم عادي ثالث (عمر) - دور رقم 3 (إضافة لنظام التوصية)
-        User::updateOrCreate(
-            ['email' => 'omar@ihyaa.com'],
-            [
-                'name' => 'عمر الحمصي',
+                'name' => 'mustafa',
                 'password' => Hash::make('password123'),
                 'role_id' => 3,
                 'publisher_id' => null,

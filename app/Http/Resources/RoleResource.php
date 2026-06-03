@@ -10,10 +10,10 @@ class RoleResource extends JsonResource
     {
         return [
             'id'          => $this->id,
+            // ✅ إرسال الاثنين: name (يستخدمه AuthContext) و role_name (يستخدمه Login.jsx)
             'name'        => $this->role_name,
+            'role_name'   => $this->role_name,
             'description' => $this->description,
-            
-            // عرض الصلاحيات المرتبطة بهذا الدور عند الحاجة
             'permissions' => $this->whenLoaded('permissions'),
         ];
     }

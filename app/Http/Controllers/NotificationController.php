@@ -9,8 +9,8 @@ use Illuminate\Http\JsonResponse;
 
 class NotificationController extends Controller
 {
-    /**
-     * عرض جميع إشعارات المستخدم الحالي.
+    
+    /* عرض جميع إشعارات المستخدم الحالي.
      */
     public function index()
     {
@@ -22,8 +22,8 @@ class NotificationController extends Controller
         return NotificationResource::collection($notifications);
     }
 
-    /**
-     * عرض إشعار محدد.
+    
+    /* عرض إشعار محدد.
      */
     public function show(Notification $notification)
     {
@@ -35,8 +35,8 @@ class NotificationController extends Controller
         return new NotificationResource($notification);
     }
 
-    /**
-     * تحديث حالة الإشعار (مثلاً من unread إلى read).
+    
+    /* تحديث حالة إشعار معين (مثلاً من unread إلى read).
      */
     public function update(Request $request, Notification $notification): JsonResponse
     {
@@ -55,16 +55,17 @@ class NotificationController extends Controller
         ]);
     }
 
-    /**
-     * حذف إشعار.
+    
+    /* تعيين جميع إشعارات المستخدم الحالي كمقروءة دفعة واحدة.
      */
-    public function destroy(Notification $notification): JsonResponse
+    public function markAllAsRead(Request $request): JsonResponse
     {
-        if ($notification->user_id !== auth()->id()) {
-            return response()->json(['message' => 'Unauthorized'], 403);
-        }
+        Notification::where('user_id', auth()->id())
+            ->where('status', 'unread') // يبحث فقط عن غير المقروءة لتوفير الأداء
+            ->update(['status' => 'read']);
 
-        $notification->delete();
-        return response()->json(['message' => 'تم حذف الإشعار بنجاح']);
+        return response()->json([
+            'message' => 'تم تعيين جميع الإشعارات كمقروءة بنجاح'
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 }
